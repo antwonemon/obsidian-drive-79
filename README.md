@@ -1,86 +1,175 @@
+<div align="center">
+
 # Obsidian Drive '79
 
-![macOS 13+](https://img.shields.io/badge/macOS-13%2B-000000?logo=apple)
-![Apple silicon](https://img.shields.io/badge/Apple%20silicon-DMG-blue)
-![Swift](https://img.shields.io/badge/Swift-native-F05138?logo=swift&logoColor=white)
+A little classic 911 for your Mac.
+
+An original 1979 Porsche 911 SC cruises along the bottom of your active window or display, bringing interactive seasonal weather and a customizable retro car to your everyday desktop.
+
+[![Download for Mac (DMG)](https://img.shields.io/badge/Download%20for%20Mac-DMG-2f7262?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/antwonemon/obsidian-drive-79/releases/download/v1.2.0/ObsidianDrive79-v1.2.0.dmg)
+
+**Free and open source · macOS 13+ · Apple silicon · 1.03 MB**
+
+[Install](#install) · [Getting started](#getting-started) · [Features](#everything-it-does) · [Performance](#performance-and-privacy) · [Changelog](CHANGELOG.md) · [Support](#support)
+
 [![Release](https://img.shields.io/github/v/release/antwonemon/obsidian-drive-79)](https://github.com/antwonemon/obsidian-drive-79/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/antwonemon/obsidian-drive-79/total)](https://github.com/antwonemon/obsidian-drive-79/releases)
+[![Build](https://github.com/antwonemon/obsidian-drive-79/actions/workflows/build.yml/badge.svg)](https://github.com/antwonemon/obsidian-drive-79/actions/workflows/build.yml)
+![macOS](https://img.shields.io/badge/macOS-13%2B-000000?logo=apple)
 [![License](https://img.shields.io/github/license/antwonemon/obsidian-drive-79)](LICENSE)
 
-A tiny, native macOS companion inspired by the classic 1979 Porsche 911 SC.
-Watch an original 3D car cruise along the bottom of your focused window, with
-seasonal weather that reacts to its movement.
+</div>
 
-[Download v1.2.0](https://github.com/antwonemon/obsidian-drive-79/releases/tag/v1.2.0) · [Report an issue](https://github.com/antwonemon/obsidian-drive-79/issues)
+## What is Obsidian Drive '79?
 
-<!-- Add a short, optimized demo GIF to docs/media/demo.gif, then uncomment:
-![Obsidian Drive '79 in motion](docs/media/demo.gif)
--->
+Obsidian Drive '79 is a small menu bar app that adds a miniature, animated car to your desktop without turning it into a game or distracting from your work. The car follows the window you're using, can travel across an entire display, and interacts with rain, snow, fog, and other seasonal effects.
 
-## Features
-
-- **Follow your focus:** Active Window or Active Display mode, with support for Spaces,
-  full-screen apps, and multiple displays. No Accessibility or Screen Recording
-  permissions are required.
-- **Car-driven weather:** Automatic seasonal weather, snow, rain, fog, sunbeams,
-  autumn leaves, cherry blossoms, or off. Particles respond to the car's direction,
-  wake, headlights, and movement rather than the cursor.
-- **Living ground effects:** Snow drifts, evaporating puddles, tire splashes,
-  leaf piles, and petals, using a pool capped at 28 buildup layers.
-- **Independent controls:** Toggle the car, weather, ground buildup, and car
-  direction/wake from Settings or the `911` menu bar icon.
-- **Make it yours:** Eight classic paints and custom colors, paint finishes,
-  rim and caliper colors, window tint, side lettering, adjustable headlight
-  brightness, reach, and color temperature (3000–6500 K), road line opacity,
-  car size, speed, offset, and launch at login.
-- **Designed to stay lightweight:** Metal bakes sprites when visual settings
-  change; Core Animation handles movement. Low Power Mode limits animation
-  to 30 FPS and halves particle counts. Rendering pauses when hidden,
-  asleep, or locked.
-
-<!-- Add a Settings screenshot to docs/media/settings.png, then uncomment:
-![Customization and weather settings](docs/media/settings.png)
--->
+It is built natively for macOS and does not require Accessibility or Screen Recording permissions. You can customize almost every detail, turn the weather off, or enjoy the weather without the car. Your regular windows and apps remain usable because the overlay is click-through.
 
 ## Install
 
-**Requirements:** macOS 13 Ventura or later. The v1.2.0 DMG contains an
-Apple silicon (arm64) build. Intel compatibility is not verified.
+**Requirements:** macOS 13 Ventura or later on an Apple silicon Mac (M-series). The current DMG is built for arm64; Intel Mac compatibility has not been verified.
 
-### Download the DMG
+1. Click **[Download for Mac (.dmg)](https://github.com/antwonemon/obsidian-drive-79/releases/download/v1.2.0/ObsidianDrive79-v1.2.0.dmg)** above.
+2. Open `ObsidianDrive79-v1.2.0.dmg` from your Downloads folder.
+3. Drag **Obsidian Drive 79.app** onto the **Applications** shortcut in the disk image.
+4. Eject the disk image, then open the app from your Applications folder.
+5. Look for the **911** icon in the menu bar at the top of your screen.
 
-1. Download [ObsidianDrive79-v1.2.0.dmg](https://github.com/antwonemon/obsidian-drive-79/releases/download/v1.2.0/ObsidianDrive79-v1.2.0.dmg).
-2. Open the disk image and drag `Obsidian Drive 79.app` onto the **Applications** shortcut.
-3. Eject the disk image and open the app from Applications.
-4. Look for the `911` icon in your menu bar.
+That's it. You don't need Terminal, Xcode, Homebrew, an account, or the GitHub source code ZIP to install the app.
 
-The release is ad hoc signed, not Apple Developer ID signed or notarized.
-If Gatekeeper prevents launch, first verify that you downloaded the official
-release and that the checksum matches. On older macOS versions, Control-click
-the app and choose **Open**. On newer versions, try launching the app, then use
-**System Settings > Privacy & Security > Open Anyway**, if available.
+### If macOS blocks the first launch
 
-Alternatively, only for a verified copy you trust, remove quarantine from this
-specific app:
+The app is ad hoc signed, but it is not Developer ID signed or notarized by Apple. Only override the warning if you've verified the download and trust the source.
 
-```bash
-xattr -dr com.apple.quarantine "/Applications/Obsidian Drive 79.app"
-```
+Try opening it, then go to **System Settings > Privacy & Security > Open Anyway** if macOS offers that option. On older macOS versions, Control-click the app in Finder and select **Open**.
 
-Verify the download (run from the directory containing the DMG):
+<details>
+<summary>Advanced: verify the download or remove quarantine from this app</summary>
+
+To verify the DMG, open Terminal and run:
 
 ```bash
-shasum -a 256 ObsidianDrive79-v1.2.0.dmg
+shasum -a 256 ~/Downloads/ObsidianDrive79-v1.2.0.dmg
 ```
 
-Expected SHA-256:
+The result should match:
 
 ```text
 8de15f35473a2f1326528e8324419185196940a2de43a5a68b8d77821bb0c63e
 ```
 
-### Build from source
+If you trust the verified copy and still cannot launch it, you can remove quarantine from this specific app:
 
-Install the Xcode Command Line Tools, if needed:
+```bash
+xattr -dr com.apple.quarantine "/Applications/Obsidian Drive 79.app"
+```
+
+This bypasses quarantine for the named app, not for your entire Mac. Do not use it for untrusted downloads.
+
+</details>
+
+## Getting started
+
+Click the **911** menu bar icon to access quick controls:
+
+| Menu option | What it does |
+| --- | --- |
+| Settings… | Opens the customization window for appearance, lighting, weather, and behavior. |
+| Show Porsche | Shows or hides the car without needing to quit the app. |
+| Show Weather | Turns the seasonal effects on or off. |
+| Follow | Chooses whether the car follows your active window or your active display. |
+| Season | Changes the current weather effect. |
+| Pause / Resume | Pauses or resumes the car's movement. |
+| Show / Hide Road Line | Toggles the dashed road marking. |
+| Quit Obsidian Drive '79 | Closes the app and removes its overlay and menu bar icon. |
+
+**A good starting setup:** open Settings, choose Active Window, leave the season on Auto, and adjust Car Size and Driving Speed until the overlay feels comfortable. You can always choose Reset to Defaults at the bottom of Settings.
+
+## Everything it does
+
+### Follows your workspace
+
+- **Active Window.** The car follows the bottom of whichever window you are currently using. Switch apps, and the overlay moves to the new window.
+- **Active Display.** Prefer the car to stay along the bottom of your current screen instead of following individual windows? Select this mode.
+- **Spaces and full-screen apps.** The overlay is designed to follow you as you switch desktops and supported full-screen applications, including across multiple displays.
+- **Click-through overlay.** The car and weather do not intercept clicks on your desktop or other app windows.
+
+### A little car that's yours
+
+Open **911 > Settings > Car Appearance** to customize the original 3D model.
+
+- **Exterior Paint.** Choose one of eight classic-inspired colors or use the color picker to create your own.
+- **Paint Finish.** Change the way light reflects off the bodywork.
+- **Rim Style, Rim Color, and Brake Caliper.** Personalize the wheels and brake details.
+- **Window Tint and side lettering.** Darken the windows and independently show or hide the PORSCHE side decal.
+- **Headlights and Taillights.** Turn either set of lights on or off. Adjust headlight brightness, beam reach, and color temperature from warm 3000 K to cool 6500 K.
+- **Enable Porsche Car.** Turn off the car entirely if you would rather enjoy the weather effects alone.
+
+### Seasonal weather that comes alive
+
+In **Settings > Seasonal Weather**, choose an effect manually or let the app select one according to the calendar. Auto is a decorative seasonal mode, not a local weather forecast.
+
+| Season | What you'll see |
+| --- | --- |
+| Auto (Season) | Snow in December–February, blossoms in March–May, sunbeams in June–August, and autumn leaves in September–November. |
+| Snow | Falling flakes and soft snow drifts that the car can scatter as it passes. |
+| Rain | Falling droplets, puddles, tire splashes, and gradual evaporation. |
+| Fog | Soft drifting fog that responds to the car's wake and headlights. |
+| Sunbeams | Warm shafts of light that respond to the car's direction. |
+| Autumn Leaves | Drifting leaves and clustered leaf piles along the ground. |
+| Cherry Blossoms | Floating pink petals and gentle ground drifts. |
+| Off | No seasonal weather. |
+
+- **Intensity and Base Wind.** Choose how pronounced the weather looks and adjust its background motion.
+- **Weather Area.** Confine weather to the active window or spread it across the full display.
+- **Ground Buildup.** Enable or disable snow drifts, puddles, leaves, and petal accumulation. The reusable buildup pool is capped at 28 layers to avoid unlimited growth.
+- **Follow Car Direction & Wake.** Let weather react to the car's direction and passing movement instead of simply drifting. Weather does not follow your mouse cursor.
+- **Independent controls.** Keep the weather on while hiding the car, or drive without weather at all. Use Settings for the separate buildup and wake controls.
+
+### Adjust the look and feel
+
+Under **Lighting & Environment**, adjust the car's ambient light, light intensity and direction, shadows, and reflections. Turn the dashed Road Line on or off and set how visible it is.
+
+Under **General**, fine-tune where and how your car drives:
+
+| Setting | What it does |
+| --- | --- |
+| Car Size | Adjust the displayed size from 20 to 120 points. |
+| Driving Speed | Adjust the travel speed from 20 to 220 points per second. |
+| Vertical Position | Move the car higher or lower relative to the bottom of your window or display. |
+| Launch at Login | Automatically start the app when you sign in to your Mac. |
+| Reset to Defaults | Restore the original app settings. |
+
+## Performance and privacy
+
+Obsidian Drive '79 is designed to be small and unobtrusive, even when you have other apps open.
+
+- **Native macOS architecture.** Swift, AppKit, SwiftUI, Metal, and Core Animation rather than a separate browser or game engine.
+- **Efficient rendering.** Metal generates the car sprite on visual settings changes; normal driving uses lightweight Core Animation transforms. Weather reuses its layers instead of allocating them endlessly.
+- **Low Power Mode.** Animation is capped at 30 FPS with reduced particle counts to save resources.
+- **Automatic suspension.** Rendering pauses when hidden, asleep, or locked.
+- **No Accessibility or Screen Recording permission.** Active window tracking does not require these permissions.
+
+Development measurements suggest a roughly 3.4 ms sprite bake and estimated update overhead of 0.12% under tested conditions. Actual CPU and energy usage vary with weather, display, refresh rate, and hardware.
+
+## Troubleshooting
+
+- **I can't find the app.** Open Applications and launch Obsidian Drive 79. It is a menu bar app, so look for the 911 icon rather than a Dock icon.
+- **I can't see the car.** Make sure Show Porsche is enabled and the app is not paused. Try Active Display mode and check Car Size and Vertical Position.
+- **I can't see the weather.** Make sure Show Weather is enabled and the season is not Off. Check Intensity and Weather Area in Settings.
+- **I downloaded a ZIP instead of a DMG.** The ZIP and tar.gz shown in GitHub Releases are source archives. Use the [DMG download](https://github.com/antwonemon/obsidian-drive-79/releases/download/v1.2.0/ObsidianDrive79-v1.2.0.dmg) to install the app.
+- **How do I update?** Quit the app, download the new release DMG, and drag the new app into Applications. Choose Replace when prompted.
+- **How do I uninstall?** Disable Launch at Login if enabled, quit the app from the 911 menu, and move Obsidian Drive 79.app from Applications to the Trash.
+
+## For developers
+
+Most users can skip this section and install the DMG.
+
+<details>
+<summary>Build from source</summary>
+
+Install the Xcode Command Line Tools if needed:
 
 ```bash
 xcode-select --install
@@ -94,56 +183,49 @@ cd obsidian-drive-79
 bash install.command
 ```
 
-The installer builds, ad hoc signs, and launches the app from
-`/Applications` (or `~/Applications` when the system Applications directory
-is not writable). It builds for the host architecture.
+The installer builds and ad hoc signs the app for the host architecture, installs it in Applications (or ~/Applications if necessary), and launches it.
 
-To build a release disk image without installing the app:
+To create a release disk image without installing the app:
 
 ```bash
 bash scripts/build-dmg.sh
 ```
 
-The app and DMG are written to `dist/`, which is excluded from Git.
+The compiled app and DMG are written to the ignored `dist/` directory.
 
-### Homebrew (optional, once the tap is published)
+</details>
 
-The [cask template](packaging/homebrew/obsidian-drive-79.rb) is included in the
-source repository. Once the maintainer publishes the tap:
+<details>
+<summary>Homebrew distribution (optional, not yet published)</summary>
+
+The [Homebrew cask template](packaging/homebrew/obsidian-drive-79.rb) is included for future tap distribution. Once the tap is published, it can be installed with:
 
 ```bash
 brew tap antwonemon/obsidian-drive-79
 brew install --cask antwonemon/obsidian-drive-79/obsidian-drive-79
 ```
 
-The same notarization and Apple silicon limitations apply.
+For now, use the DMG above.
 
-## Architecture
+</details>
 
-- `Sources/`: Swift, AppKit, SwiftUI, Metal rendering, and overlay logic
+<details>
+<summary>Repository structure</summary>
+
+- `Sources/`: Swift rendering, overlay, settings, and app logic
 - `Resources/`: original car mesh and Metal shaders
 - `blender/` and `assets/`: procedural model generator and source assets
 - `scripts/`: release packaging
 - `packaging/homebrew/`: optional cask template
 
-The approximately 1 MB v1.2.0 DMG uses a hybrid Metal and Core Animation
-architecture. Development measurements suggest a sprite bake of roughly 3.4 ms
-on visual changes and estimated update overhead of 0.12% under tested
-conditions. These are estimates, not universal performance guarantees.
+See [ASSETS.md](ASSETS.md) for asset provenance and [CHANGELOG.md](CHANGELOG.md) for the version history.
 
-See [CHANGELOG.md](CHANGELOG.md) for version history and [ASSETS.md](ASSETS.md)
-for asset provenance.
+</details>
 
-## Contributing
+## Support
 
-Bug reports, feature requests, and pull requests are welcome. Include your
-macOS version, Mac chip, app version, and steps to reproduce any issue.
+Have a suggestion, or something isn't working? [Open an issue](https://github.com/antwonemon/obsidian-drive-79/issues) with your app version, macOS version, Mac chip, and a description of the problem.
 
-## License
+Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and [LICENSE](LICENSE) for more information.
 
-See [LICENSE](LICENSE). The original code and assets are provided under the
-terms stated there.
-
-Obsidian Drive '79 is an independent fan project. It is not affiliated with,
-endorsed by, or sponsored by Porsche. Porsche and related names and marks
-belong to their respective owners.
+Obsidian Drive '79 is an independent fan project and is not affiliated with, endorsed by, or sponsored by Porsche. Porsche and related names and marks belong to their respective owners.
