@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.2.0 (Build 13) — Car-Driven Weather, Capped Buildup, Toggles & DMG Release Packaging
+- **Weather Follows the Car (NOT Cursor):** Removed all `NSEvent.mouseLocation` polling from `SeasonalEffectView` and `OverlayController`. Wind drift, slipstream wake, fog parting, sunbeam tilt, and headlight illumination now follow the **Porsche's direction and movement** cleanly.
+- **Capped Interactive Ground Buildup (`SeasonalEffectView.swift`):**
+  - Strictly pooled at `maxAccum = 28` reusable `CALayer`s (zero unbounded growth — merges/reinforces existing mounds once capped) with organic feathered `CGImage` sprites:
+    - **Snow:** Soft rounded snow drifts plowed/scattered into puffs when the car drives through.
+    - **Rain:** Feathered glossy slate-blue puddles that slowly evaporate and kick up tire spray splashes when crossed.
+    - **Autumn Leaves:** Clustered amber/crimson/ochre leaf piles scattered as the car passes.
+    - **Cherry Blossoms:** Soft pink petal drifts fluttered by the car's wake.
+- **Independent Master Toggles (`Config.swift`, `SettingsWindow.swift`, `OverlayController.swift`):**
+  - Added **`Enable Porsche Car`**, **`Enable Weather Effects`**, **`Ground Buildup`**, and **`Follow Car Direction & Wake`** toggles in Settings, plus **`Show Porsche`** / **`Show Weather`** checkmarks in the `911` menu bar.
+  - Drops to `0 FPS` (`0%` CPU) when both car and weather are disabled/paused, or `30 FPS` in weather-only mode.
+- **Distribution & Packaging:**
+  - Updated `install.command` to install into `/Applications` (fallback `~/Applications`), supporting `--no-launch` and `--out-dir`.
+  - Added `scripts/build-dmg.sh` to compile `dist/Obsidian Drive 79.app` and `dist/ObsidianDrive79-v1.2.0.dmg` (drag-to-Applications installer with `/Applications` symlink + `README-INSTALL.txt`).
+  - Added `.gitignore` (excludes `dist/`, `*.dmg`, `*.app/`) and `packaging/homebrew/obsidian-drive-79.rb` cask template.
+- **Verified:** `Metal bake=3.37 ms`, `Car update=0.0036 ms/frame`, `Snow(50) update=0.0161 ms/frame` (`~0.12%` est. combined CPU), `ACCUMULATION CAP CHECK: active=22 <= 28 -> PASS`, `PERSISTENCE ROUND-TRIP: PASS`, `AUTO SEASON CHECK: PASS`. DMG SHA-256: `8de15f35473a2f1326528e8324419185196940a2de43a5a68b8d77821bb0c63e`.
+
 ## 1.1.0 (Build 12) — Active Window / Space Following & Lightweight Interactive Seasons
 - **Follows Focused Window, Spaces & Displays (`OverlayController.swift`):**
   - Switched `collectionBehavior` from `.moveToActiveSpace` → **`.canJoinAllSpaces`** (`[.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .stationary]`) so the overlay stays visible across **every Space, full-screen app, and tab** without dropping behind on transitions.

@@ -1,38 +1,60 @@
-# Obsidian Drive '79 (v1.0.1)
+# Obsidian Drive '79
 
-Lightweight, customizable native macOS desktop companion featuring a miniature **1979 Porsche 911 SC Coupé** driving smoothly along the bottom edge of your screen with soft **headlight beams** and **dashed white road markings**—designed to run all day with minimal battery impact.
+A lightweight, native macOS desktop companion featuring an original **1979 Porsche 911 SC Coupé** rendered via one-shot Metal 3D sprites and driven smoothly across your focused window, Spaces, and full-screen apps using pure WindowServer `CALayer` transforms.
 
-## Performance (Measured on MacBook Pro M3 Pro)
-- **Before (v0.4.0 w/ live 3D `v5` prefs):** `22.3%` CPU | `211 MB` RAM | `22.3` POWER
-- **After (v1.0.1 Hybrid Sprite Engine):** **`1.8–2.6%` CPU** | **`25 MB` flat RAM** | **`1.9–2.8` POWER**
-- Automatically drops to **30 FPS** in macOS Low Power Mode, and suspends to **`0%` CPU / GPU** when paused, display is asleep, system sleeps, or screen is locked.
+## Features
+- **Follows Your Focus:** Tracks your active window, Spaces, full-screen apps, and displays (switchable between **Active Window** and **Active Display** — zero Accessibility or Screen Recording permissions required).
+- **Interactive Car-Driven Seasonal Weather:** Choose **`Auto (Season)`**, **`Snow`**, **`Rain`**, **`Fog`**, **`Sunbeams`**, **`Autumn Leaves`**, **`Cherry Blossoms`**, or **`Off`**.
+  - Weather follows the **Porsche's direction and movement** (slipstream wake, headlight illumination, sunbeam tilt, fog parting).
+  - **Capped Ground Buildup:** Soft snow drifts (plowed by the car), feathered water puddles (tire splashes + evaporation), clustered autumn leaf piles, and petal drifts — strictly capped so memory and CPU stay flat.
+- **Independent Controls:** Enable/disable the **Porsche**, **Weather Effects**, **Ground Buildup**, and **Car Interaction** independently from Settings or the `911` menu bar icon.
+- **Deep Customization:** 8 classic Porsche paint swatches + custom ColorPicker, Gloss/Satin/Metallic/Matte finishes, Fuchs/Cup/Deep Dish rims, rim & caliper colors, window tint, `PORSCHE` side lettering, headlight brightness/length/Kelvin (`3000–6500 K`), dashed road line opacity, size, speed, vertical offset, and Launch at Login.
+- **Ultra-Lightweight:** One-shot Metal sprite bake (~3.4 ms on settings change only), `~0.12%` est. update cost, automatic Low Power Mode throttling (`30 FPS` + half particles), and `0%` CPU suspension when hidden/asleep/locked.
 
-## Customization (`911` menu bar icon → `Settings…`)
-- **Car Appearance:** Paint Color (8 Porsche swatches + native `ColorPicker`), Paint Finish (`Gloss / Satin / Metallic / Matte`), Rim Style (`Fuchs 5-Petal / Cup Alloy / Classic Dish`), Rim Color (`Silver / Black / Gold / Gunmetal`), Brake Caliper Color (`Red / Yellow / Silver / Black / Blue`), Window Tint, PORSCHE Side Lettering, Headlights (On/Off, Brightness, **Beam Length**, Color Temp `3000–6500 K`), Taillights (On/Off).
-- **Lighting & Environment:** Ambient Lighting, Lighting Intensity, Lighting Direction (`-180°..+180°`), Shadow Intensity, Reflection Intensity, **Road Line visibility & Opacity**.
-- **General:** Car Size (`20–120 pt`), Driving Speed (`20–220 pt/s`), Vertical Position (`-6..120 pt`), **Launch at Login**, and **Reset to Defaults**.
+## Install (macOS 13+)
 
-## Build & Install
-Requires Xcode or Command Line Tools (macOS 14+).
+### Option 1: Download DMG (Recommended — GitHub Releases)
+1. Download **`ObsidianDrive79-v1.2.0.dmg`** from the **Releases** page.
+2. Open the DMG and drag **`Obsidian Drive 79.app`** onto the **`Applications`** shortcut.
+3. Launch from **Applications** (or Spotlight).
+4. Because this is an unsigned open-source build, if macOS Gatekeeper warns you:
+   - Right-click the app → **Open** → **Open**, **or**
+   - Run: `xattr -dr com.apple.quarantine "/Applications/Obsidian Drive 79.app"`
+
+### Option 2: Build from Source
+Requires Xcode Command Line Tools (`xcode-select --install`).
 ```bash
-bash install.command
+git clone https://github.com/YOUR_GITHUB_USERNAME/obsidian-drive-79.git
+cd obsidian-drive-79
+./install.command
 ```
-Compiles into a temporary staging bundle, ad-hoc codesigns, safely quits any running instance, atomically replaces `~/Applications/Obsidian Drive 79.app` (preserving bundle ID `local.obsidian.drive79`), and launches it.
+This compiles and installs straight into `/Applications/Obsidian Drive 79.app` (falling back to `~/Applications` if `/Applications` is not writable).
 
-## Optional OpenCode Activity Integration
-Switch **Drive Mode** to **OpenCode Activity** in Settings. The Porsche drives when OpenCode is active and brakes to a park when idle.
-- Zero AI tokens consumed; zero conversation content read or transmitted.
-- Works out of the box via `stat()` modification time on `~/.local/share/opencode/opencode.db-wal`.
-- For explicit event updates (`session.status` / `session.idle`), optionally copy `opencode-plugin/obsidian-drive-79.ts` to `~/.config/opencode/plugins/obsidian-drive-79.ts`.
-
-## Verification & Benchmarks
+### Option 3: Build a Release DMG Locally
 ```bash
-~/Applications/"Obsidian Drive 79.app"/Contents/MacOS/ObsidianDrive --verify-render /tmp/od79_verify
+./scripts/build-dmg.sh
 ```
-Renders multi-angle PNGs, checks transparent corner alpha (`0`), runs 60-frame GPU benchmarks for all 4 presets, and prints pixel-delta verification for settings toggles.
+Outputs `dist/Obsidian Drive 79.app` and `dist/ObsidianDrive79-v1.2.0.dmg` with its SHA-256 checksum.
 
-## Known Limitations & Future Improvements
-- **3D Model Craftsmanship:** The 1979 911 SC mesh is an original parametric Blender build (~39.6k tris) accurately matching factory proportions and defining details; however, fine panel curvature around the front bumper corners, rear reflector typography (`PORSCHE`), and tire tread grooves can be further hand-sculpted in Blender (or upgraded if a verified CC0/CC-BY G-series scan is provided by the user).
-- **Color Picker:** The settings window provides 9 authentic Porsche paint swatches; a freeform RGB `ColorPicker` can be added next if desired.
-- **Permissions:** Only Core Graphics window bounds (`CGWindowListCopyWindowInfo`) are used—no Screen Recording pixels captured, no Accessibility control required, zero network calls.
-- **Uninstall:** Quit from the `911` menu bar icon and delete `~/Applications/Obsidian Drive 79.app`.
+### Option 4: Homebrew Cask (Template)
+A ready-to-publish cask template is included at `packaging/homebrew/obsidian-drive-79.rb`.
+
+## Project Structure
+- `Sources/` — Native Swift + AppKit + SwiftUI + Metal code
+  - `Config.swift` — Persisted settings, paint swatches, `FollowMode`, `SeasonalEffect`
+  - `Renderer.swift`, `MeshLoader.swift`, `EnvironmentIBL.swift` — One-shot Metal 3D sprite baker
+  - `SpriteOverlayView.swift` — Zero-mask `CALayer` car, wheels, headlight beam & dashed road compositor
+  - `SeasonalEffectView.swift` — Pooled `CALayer` car-driven weather + capped buildup engine
+  - `OverlayController.swift` — Space/window tracking, car & weather panels, `911` menu bar
+  - `SettingsWindow.swift` — Native dark SwiftUI settings UI
+  - `VehicleRig.swift` — Delta-time driving kinematics & edge hop turnaround
+- `Resources/` — `porsche911sc.od3d` 3D mesh & `Shaders.metal`
+- `blender/` & `assets/` — Original parametric Blender generator + `.blend` / `.glb` exports
+- `scripts/build-dmg.sh` — Builds release `.app` & drag-to-Applications `.dmg`
+- `packaging/homebrew/` — Homebrew Cask template
+- `install.command` — One-click source build & install to `/Applications`
+
+## Verification & Benchmark
+```bash
+"/Applications/Obsidian Drive 79.app/Contents/MacOS/ObsidianDrive" --verify-final /tmp/od79_verify
+```

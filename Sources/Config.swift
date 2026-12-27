@@ -111,13 +111,17 @@ enum DriveStyle: String, Codable { case screenPatrol, windowPerimeter }
 enum ActivityMode: String, Codable { case continuous, openCode }
 
 /// Clean, minimal, user-focused appearance & behavior settings.
-/// Defaults preserve the user's exact saved visual baseline (Oak Green Metallic, 24 pt, dark tint, crisp cartoon look).
+/// Defaults preserve the user's exact saved visual baseline (Oak Green Metallic, 24 pt, dark tint).
 final class GraphicsSettings: Codable {
     static let defaultsKey = "local.obsidian.drive79.settings.v10"
     static let legacyKeyV5 = "local.obsidian.drive79.settings.v5"
 
     var onChange: (() -> Void)?          // Visual appearance change -> re-bake cached sprites once!
     var onLayoutChange: (() -> Void)?    // Size/speed/offset/road/pause/follow/weather change -> zero re-bake cost!
+
+    // Master Visibility Toggles
+    var carEnabled: Bool = true          // Show / hide the Porsche overlay independently
+    var weatherEnabled: Bool = true      // Master toggle for all seasonal weather effects
 
     // Car Appearance
     var paintR: Float = 0.07             // User's baseline: Oak Green Metallic (265)
@@ -144,11 +148,12 @@ final class GraphicsSettings: Codable {
     var roadLineEnabled: Bool = true     // Animated dashed white road line
     var roadLineOpacity: Float = 0.78    // 0.1 .. 1.0
 
-    // Seasonal Effects (pure CALayer compositor, zero continuous Metal overhead)
+    // Seasonal Effects (pure CALayer compositor, follows car direction — NOT cursor!)
     var seasonalEffect: SeasonalEffect = .auto
     var seasonalIntensity: Float = 0.55  // 0.15 .. 1.0
-    var seasonalWind: Float = 0.15       // -1.0 .. +1.0
-    var seasonalInteractive: Bool = true // Cursor brush/gust + car slipstream + headlight glow
+    var seasonalWind: Float = 0.15       // -1.0 .. +1.0 (base wind bias)
+    var weatherAccumulationEnabled: Bool = true // Capped snow drifts, puddles, leaf/petal piles
+    var weatherWakeEnabled: Bool = true         // Follows car direction + slipstream wake + plowing/splashes
     var weatherScope: WeatherScope = .activeWindow
 
     // General & Window Tracking
@@ -159,9 +164,10 @@ final class GraphicsSettings: Codable {
     var launchAtLogin: Bool = false
     var paused: Bool = false
 
-    // Resolved active seasonal effect (expands .auto by current month)
+    // Resolved active seasonal effect (respects master weather toggle and expands .auto by month)
     var effectiveSeasonalEffect: SeasonalEffect {
-        seasonalEffect.resolved()
+        guard weatherEnabled else { return .off }
+        return seasonalEffect.resolved()
     }
 
     // Internal compatibility properties used by VehicleRig
@@ -201,10 +207,11 @@ final class GraphicsSettings: Codable {
     }
 
     enum CodingKeys: String, CodingKey {
+        case carEnabled, weatherEnabled
         case paintR, paintG, paintB, paintFinish, rimStyle, rimColor, caliperColor
         case windowTint, headlightsOn, headlightBrightness, headlightBeamLength, headlightTempK, taillightsOn, sideDecalEnabled
         case ambientLighting, lightingIntensity, lightingDirection, shadowIntensity, reflectionIntensity, roadLineEnabled, roadLineOpacity
-        case seasonalEffect, seasonalIntensity, seasonalWind, seasonalInteractive, weatherScope
+        case seasonalEffect, seasonalIntensity, seasonalWind, weatherAccumulationEnabled, weatherWakeEnabled, weatherScope
         case followMode, vehicleSize, vehicleSpeed, verticalOffset, launchAtLogin, paused
     }
 
@@ -213,6 +220,8 @@ final class GraphicsSettings: Codable {
     required init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = GraphicsSettings()
+        carEnabled = try c.decodeIfPresent(Bool.self, forKey: .carEnabled) ?? d.carEnabled
+        weatherEnabled = try c.decodeIfPresent(Bool.self, forKey: .weatherEnabled) ?? d.weatherEnabled
         paintR = try c.decodeIfPresent(Float.self, forKey: .paintR) ?? d.paintR
         paintG = try c.decodeIfPresent(Float.self, forKey: .paintG) ?? d.paintG
         paintB = try c.decodeIfPresent(Float.self, forKey: .paintB) ?? d.paintB
@@ -237,7 +246,8 @@ final class GraphicsSettings: Codable {
         seasonalEffect = try c.decodeIfPresent(SeasonalEffect.self, forKey: .seasonalEffect) ?? d.seasonalEffect
         seasonalIntensity = Float(max(0.15, min(1.0, try c.decodeIfPresent(Float.self, forKey: .seasonalIntensity) ?? d.seasonalIntensity)))
         seasonalWind = Float(max(-1.0, min(1.0, try c.decodeIfPresent(Float.self, forKey: .seasonalWind) ?? d.seasonalWind)))
-        seasonalInteractive = try c.decodeIfPresent(Bool.self, forKey: .seasonalInteractive) ?? d.seasonalInteractive
+        weatherAccumulationEnabled = try c.decodeIfPresent(Bool.self, forKey: .weatherAccumulationEnabled) ?? d.weatherAccumulationEnabled
+        weatherWakeEnabled = try c.decodeIfPresent(Bool.self, forKey: .weatherWakeEnabled) ?? d.weatherWakeEnabled
         weatherScope = try c.decodeIfPresent(WeatherScope.self, forKey: .weatherScope) ?? d.weatherScope
         followMode = try c.decodeIfPresent(FollowMode.self, forKey: .followMode) ?? d.followMode
         vehicleSize = try c.decodeIfPresent(Float.self, forKey: .vehicleSize) ?? d.vehicleSize
@@ -249,6 +259,8 @@ final class GraphicsSettings: Codable {
 
     func resetToDefaults() {
         let def = GraphicsSettings()
+        carEnabled = def.carEnabled
+        weatherEnabled = def.weatherEnabled
         paintR = def.paintR; paintG = def.paintG; paintB = def.paintB
         paintFinish = def.paintFinish
         rimStyle = def.rimStyle; rimColor = def.rimColor; caliperColor = def.caliperColor
@@ -269,7 +281,8 @@ final class GraphicsSettings: Codable {
         seasonalEffect = def.seasonalEffect
         seasonalIntensity = def.seasonalIntensity
         seasonalWind = def.seasonalWind
-        seasonalInteractive = def.seasonalInteractive
+        weatherAccumulationEnabled = def.weatherAccumulationEnabled
+        weatherWakeEnabled = def.weatherWakeEnabled
         weatherScope = def.weatherScope
         followMode = def.followMode
         vehicleSize = def.vehicleSize
@@ -298,7 +311,6 @@ final class GraphicsSettings: Codable {
     }
 
     func headlightColorRGB() -> SIMD3<Float> {
-        // Smooth Kelvin ramp: 3000K warm vintage halogen -> 4500K neutral -> 6500K cool white
         let t = max(0, min(1, (headlightTempK - 3000.0) / 3500.0))
         let warm = SIMD3<Float>(1.00, 0.78, 0.48)
         let cool = SIMD3<Float>(0.90, 0.95, 1.00)
@@ -316,7 +328,6 @@ final class GraphicsSettings: Codable {
            let s = try? JSONDecoder().decode(GraphicsSettings.self, from: data) {
             return s
         }
-        // Seamless one-time migration from user's saved v5 settings!
         let s = GraphicsSettings()
         if let legacyData = UserDefaults.standard.data(forKey: legacyKeyV5),
            let json = try? JSONSerialization.jsonObject(with: legacyData) as? [String: Any] {
@@ -351,7 +362,6 @@ final class GraphicsSettings: Codable {
         }
     }
 
-    /// Unique key so we only re-bake cached sprites when a visual appearance setting actually changes!
     var visualSignature: String {
         return String(format: "%.3f,%.3f,%.3f,%@,%@,%@,%@,%.2f,%d,%.2f,%.0f,%d,%d,%.2f,%.2f,%.0f,%.2f,%.2f",
                       paintR, paintG, paintB,

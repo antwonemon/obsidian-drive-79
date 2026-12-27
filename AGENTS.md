@@ -2,14 +2,14 @@
 
 ## Project Location & Identity
 - Source repo: `~/Downloads/ObsidianDrive79-v2` (git-tracked, `main` branch)
-- Installed app: `~/Applications/Obsidian Drive 79.app`
+- Default install path: `/Applications/Obsidian Drive 79.app` (fallback `~/Applications`); compiled release artifacts in `dist/` (gitignored)
 - Bundle ID: `local.obsidian.drive79` (`LSUIElement=true`, accessory agent, no Dock icon)
 - Baseline backup: git commit `85f1010` (`~/Downloads/ObsidianDrive79-backup-v0.2.0/` removed during user Downloads cleanup)
 - Note: When this overhaul began, v0.2.0 `Obsidian Drive 79.app` was running and disappeared from `~/Applications` before backup copy completed; v0.2.0 source files were fully preserved in both git commit `85f1010` and `~/Downloads/ObsidianDrive79-backup-v0.2.0/`.
 
-## Current State (v1.1.0, Build 12)
+## Current State (v1.2.0, Build 13)
 - **Headlight Beams & Dashed Road:** Cached feathered headlight cone + road glow pool (zero hard edge; brightness, beam length `0.4–2.5×`, Kelvin `3000–6500 K`; completely hidden when off) and **7 zero-mask reusable dashed white road `CALayer`s** locked to world coordinates with smooth ahead/behind fade + opacity slider.
-- **Window/Space Tracking & Interactive Seasons:** `.canJoinAllSpaces` + `CGWindowListCopyWindowInfo` focused-window tracking (`Active Window` / `Active Display`) and pooled `CALayer` seasonal overlay (`Auto`, `Snow`, `Rain`, `Fog`, `Sunbeams`, `Autumn Leaves`, `Cherry Blossoms`, `Off`) in a separate `weatherPanel` (ordered out when `Off`).
+- **Window/Space Tracking & Car-Driven Seasons:** `.canJoinAllSpaces` + `CGWindowListCopyWindowInfo` focused-window tracking (`Active Window` / `Active Display`) and pooled `CALayer` weather that follows the **car's direction** (zero cursor tracking) with **capped organic ground buildup** (`maxAccum = 28`: snow drifts, rain puddles, leaf/petal piles). Independent toggles for `carEnabled`, `weatherEnabled`, `weatherAccumulationEnabled`, and `weatherWakeEnabled`.
 - **Measured Footprint (60 FPS active):** **`4.2%` CPU / `27 MB` RAM / `4.3` POWER** with interactive Snow + window tracking active (~`1.8–2.6%` CPU / `25 MB` when Season is `Off`). Drops to `30 FPS` (half particles) in Low Power Mode and `0 FPS` when paused (with weather `Off`), display asleep, or screen locked.
 - **Preserved Defaults:** User's `v5` visual baseline (`Oak Green Metallic 265`, `24 pt`, `5.4 pt` offset, `109 pt/s`, dark tint `1.0`, shadow `0.86`, road line ON). Migrates automatically from `settings.v5`.
 - **Checkpoints:** `v0.4.0-checkpoint`, `v0.3.1-checkpoint`, `v0.3.0-checkpoint`, v0.2.0 (`85f1010`).

@@ -91,7 +91,8 @@ func runVerifyFinal(outDir: String) {
         ws.seasonalEffect = effect
         ws.seasonalIntensity = 0.78
         ws.seasonalWind = 0.22
-        ws.seasonalInteractive = true
+        ws.weatherAccumulationEnabled = true
+        ws.weatherWakeEnabled = true
 
         let container = NSView(frame: NSRect(x: 0, y: 0, width: wPt, height: hPt))
         container.wantsLayer = true
@@ -99,20 +100,20 @@ func runVerifyFinal(outDir: String) {
 
         let wv = SeasonalEffectView(frame: NSRect(x: 0, y: 0, width: wPt, height: hPt))
         wv.configure(effect: effect, size: CGSize(width: wPt, height: hPt))
-        for stepIdx in 0..<45 {
+        for stepIdx in 0..<180 {
             wv.step(
                 dt: 1.0 / 30.0,
                 settings: ws,
                 windowOrigin: .zero,
-                carLocalX: 165 + CGFloat(stepIdx) * 1.4,
+                carActive: true,
+                carLocalX: 110 + CGFloat(stepIdx % 140) * 1.8,
                 carLocalY: 16,
-                carSpeedX: 90,
+                carSpeedX: 95,
                 carLengthPt: 42,
                 carHopPt: 0,
                 headlightsOn: true,
                 headlightDir: 1.0,
-                headlightLenPt: 70,
-                mouseScreen: CGPoint(x: 340, y: 120)
+                headlightLenPt: 70
             )
         }
         let rig = VehicleRig()
@@ -172,7 +173,7 @@ func runVerifyFinal(outDir: String) {
     wvBench.configure(effect: .snow, size: CGSize(width: 1200, height: 760))
     let tw0 = CFAbsoluteTimeGetCurrent()
     for _ in 0..<1000 {
-        wvBench.step(dt: 1.0/60.0, settings: benchS, windowOrigin: .zero, carLocalX: 400, carLocalY: 10, carSpeedX: 100, carLengthPt: 24, carHopPt: 0, headlightsOn: true, headlightDir: 1, headlightLenPt: 40, mouseScreen: CGPoint(x: 600, y: 380))
+        wvBench.step(dt: 1.0/60.0, settings: benchS, windowOrigin: .zero, carActive: true, carLocalX: 400, carLocalY: 10, carSpeedX: 100, carLengthPt: 24, carHopPt: 0, headlightsOn: true, headlightDir: 1, headlightLenPt: 40)
     }
     let avgWeatherMs = ((CFAbsoluteTimeGetCurrent() - tw0) / 1000.0) * 1000.0
     print(String(format: "PERF | Metal bake=%.2f ms | Car update=%.4f ms/frame | Snow(50) update=%.4f ms/frame | Combined 60FPS CPU est≈%.2f%%",
@@ -183,16 +184,19 @@ func runVerifyFinal(outDir: String) {
     saved.paintFinish = .satin; saved.rimStyle = .cup; saved.rimColor = .gold; saved.caliperColor = .yellow
     saved.headlightTempK = 5800; saved.taillightsOn = false; saved.roadLineEnabled = false; saved.vehicleSize = 42
     saved.followMode = .activeDisplay; saved.seasonalEffect = .rain; saved.seasonalIntensity = 0.82
-    saved.seasonalWind = -0.35; saved.seasonalInteractive = false; saved.weatherScope = .fullScreen
+    saved.carEnabled = false; saved.weatherEnabled = true
+    saved.seasonalWind = -0.35; saved.weatherAccumulationEnabled = false; saved.weatherWakeEnabled = false; saved.weatherScope = .fullScreen
     saved.save()
     let reloaded = GraphicsSettings.load()
     let persistOK = reloaded.paintFinish == .satin && reloaded.rimStyle == .cup && reloaded.rimColor == .gold
         && reloaded.caliperColor == .yellow && reloaded.headlightTempK == 5800 && !reloaded.taillightsOn
         && !reloaded.roadLineEnabled && abs(reloaded.vehicleSize - 42) < 0.01
+        && !reloaded.carEnabled && reloaded.weatherEnabled
         && reloaded.followMode == .activeDisplay && reloaded.seasonalEffect == .rain
         && abs(reloaded.seasonalIntensity - 0.82) < 0.01 && abs(reloaded.seasonalWind + 0.35) < 0.01
-        && !reloaded.seasonalInteractive && reloaded.weatherScope == .fullScreen
+        && !reloaded.weatherAccumulationEnabled && !reloaded.weatherWakeEnabled && reloaded.weatherScope == .fullScreen
     print("PERSISTENCE ROUND-TRIP: \(persistOK ? "PASS" : "FAIL")")
+    print("ACCUMULATION CAP CHECK: active=\(wvBench.activeAccumulationCount) <= 28 -> \(wvBench.activeAccumulationCount <= 28 ? "PASS" : "FAIL")")
     let autoDec = SeasonalEffect.auto.resolved(for: Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 26))!)
     let autoJul = SeasonalEffect.auto.resolved(for: Calendar.current.date(from: DateComponents(year: 2026, month: 7, day: 15))!)
     print("AUTO SEASON CHECK: Dec=\(autoDec.rawValue) Jul=\(autoJul.rawValue) -> \((autoDec == .snow && autoJul == .sun) ? "PASS" : "FAIL")")

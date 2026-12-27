@@ -1,0 +1,6 @@
+.DS_Store
+dist/
+*.dmg
+*.app/
+assets/*.blend1
+*.tmp
