@@ -83,6 +83,75 @@ func runVerifyFinal(outDir: String) {
     sRed.vehicleSize = 96
     saveSnapshot(name: "final_red_matte_hop.png", settings: sRed, zoom: 2.0, hop: 0.55)
 
+    // 4b. Seasonal interactive effect snapshots (Snow, Rain, Fog, Sunbeams, Leaves)
+    func saveSeasonalSnapshot(name: String, effect: SeasonalEffect) {
+        let wPt: CGFloat = 520, hPt: CGFloat = 240, zoom: CGFloat = 1.5
+        let ws = GraphicsSettings()
+        ws.vehicleSize = 42
+        ws.seasonalEffect = effect
+        ws.seasonalIntensity = 0.78
+        ws.seasonalWind = 0.22
+        ws.seasonalInteractive = true
+
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: wPt, height: hPt))
+        container.wantsLayer = true
+        container.layer?.backgroundColor = CGColor(colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!, components: [0.08, 0.095, 0.125, 1.0])
+
+        let wv = SeasonalEffectView(frame: NSRect(x: 0, y: 0, width: wPt, height: hPt))
+        wv.configure(effect: effect, size: CGSize(width: wPt, height: hPt))
+        for stepIdx in 0..<45 {
+            wv.step(
+                dt: 1.0 / 30.0,
+                settings: ws,
+                windowOrigin: .zero,
+                carLocalX: 165 + CGFloat(stepIdx) * 1.4,
+                carLocalY: 16,
+                carSpeedX: 90,
+                carLengthPt: 42,
+                carHopPt: 0,
+                headlightsOn: true,
+                headlightDir: 1.0,
+                headlightLenPt: 70,
+                mouseScreen: CGPoint(x: 340, y: 120)
+            )
+        }
+        let rig = VehicleRig()
+        rig.patrolDirection = 1.0
+        rig.carYaw = 0.0
+        rig.currentSpeed = 90
+        let cv = SpriteOverlayView(frame: NSRect(x: 0, y: 0, width: wPt, height: 90), rig: rig, settings: ws)
+        cv.carPosX = 228
+        cv.setSprites(baker.bakeSprites(settings: ws))
+
+        let pw = Int(wPt * zoom), ph = Int(hPt * zoom)
+        let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: pw, pixelsHigh: ph,
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: pw * 4, bitsPerPixel: 32
+        )!
+        let ctx = NSGraphicsContext(bitmapImageRep: rep)!
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = ctx
+        let cg = ctx.cgContext
+        cg.scaleBy(x: zoom, y: zoom)
+        cg.setFillColor(CGColor(colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!, components: [0.08, 0.095, 0.125, 1.0])!)
+        cg.fill(CGRect(x: 0, y: 0, width: wPt, height: hPt))
+        wv.layer?.render(in: cg)
+        cg.saveGState()
+        cg.translateBy(x: 0, y: 6)
+        cv.layer?.render(in: cg)
+        cg.restoreGState()
+        NSGraphicsContext.restoreGraphicsState()
+        if let png = rep.representation(using: .png, properties: [:]) {
+            try? png.write(to: URL(fileURLWithPath: outDir).appendingPathComponent(name))
+        }
+        print("Saved \(name) (\(pw)x\(ph)px)")
+    }
+
+    for eff in [SeasonalEffect.snow, .rain, .fog, .sun, .leaves] {
+        saveSeasonalSnapshot(name: "season_\(eff.rawValue.lowercased().replacingOccurrences(of: " ", with: "_")).png", effect: eff)
+    }
+
     // 5. Measure one-shot Metal sprite bake time & steady-state CALayer update cost!
     let benchS = GraphicsSettings(); benchS.vehicleSize = 24
     let tBake0 = CFAbsoluteTimeGetCurrent()
@@ -98,19 +167,35 @@ func runVerifyFinal(outDir: String) {
         v.updateFrame()
     }
     let avgUpdateMs = ((CFAbsoluteTimeGetCurrent() - t0) / 1000.0) * 1000.0
-    print(String(format: "PERF | One-shot Metal bake=%.2f ms (runs ONLY on settings change) | Steady-state 60FPS update=%.4f ms/frame | CPU est≈%.2f%%",
-                 bakeMs, avgUpdateMs, (avgUpdateMs * 60.0 / 1000.0) * 100.0))
+    let wvBench = SeasonalEffectView(frame: NSRect(x: 0, y: 0, width: 1200, height: 760))
+    benchS.seasonalEffect = .snow
+    wvBench.configure(effect: .snow, size: CGSize(width: 1200, height: 760))
+    let tw0 = CFAbsoluteTimeGetCurrent()
+    for _ in 0..<1000 {
+        wvBench.step(dt: 1.0/60.0, settings: benchS, windowOrigin: .zero, carLocalX: 400, carLocalY: 10, carSpeedX: 100, carLengthPt: 24, carHopPt: 0, headlightsOn: true, headlightDir: 1, headlightLenPt: 40, mouseScreen: CGPoint(x: 600, y: 380))
+    }
+    let avgWeatherMs = ((CFAbsoluteTimeGetCurrent() - tw0) / 1000.0) * 1000.0
+    print(String(format: "PERF | Metal bake=%.2f ms | Car update=%.4f ms/frame | Snow(50) update=%.4f ms/frame | Combined 60FPS CPU est≈%.2f%%",
+                 bakeMs, avgUpdateMs, avgWeatherMs, ((avgUpdateMs + avgWeatherMs) * 60.0 / 1000.0) * 100.0))
 
-    // 6. Verify mipmap count on decalTex / persistence round-trip
+    // 6. Verify mipmap count on decalTex / persistence round-trip (including FollowMode + Seasonal settings)
     let saved = GraphicsSettings()
     saved.paintFinish = .satin; saved.rimStyle = .cup; saved.rimColor = .gold; saved.caliperColor = .yellow
     saved.headlightTempK = 5800; saved.taillightsOn = false; saved.roadLineEnabled = false; saved.vehicleSize = 42
+    saved.followMode = .activeDisplay; saved.seasonalEffect = .rain; saved.seasonalIntensity = 0.82
+    saved.seasonalWind = -0.35; saved.seasonalInteractive = false; saved.weatherScope = .fullScreen
     saved.save()
     let reloaded = GraphicsSettings.load()
     let persistOK = reloaded.paintFinish == .satin && reloaded.rimStyle == .cup && reloaded.rimColor == .gold
         && reloaded.caliperColor == .yellow && reloaded.headlightTempK == 5800 && !reloaded.taillightsOn
         && !reloaded.roadLineEnabled && abs(reloaded.vehicleSize - 42) < 0.01
+        && reloaded.followMode == .activeDisplay && reloaded.seasonalEffect == .rain
+        && abs(reloaded.seasonalIntensity - 0.82) < 0.01 && abs(reloaded.seasonalWind + 0.35) < 0.01
+        && !reloaded.seasonalInteractive && reloaded.weatherScope == .fullScreen
     print("PERSISTENCE ROUND-TRIP: \(persistOK ? "PASS" : "FAIL")")
+    let autoDec = SeasonalEffect.auto.resolved(for: Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 26))!)
+    let autoJul = SeasonalEffect.auto.resolved(for: Calendar.current.date(from: DateComponents(year: 2026, month: 7, day: 15))!)
+    print("AUTO SEASON CHECK: Dec=\(autoDec.rawValue) Jul=\(autoJul.rawValue) -> \((autoDec == .snow && autoJul == .sun) ? "PASS" : "FAIL")")
     // Restore user's baseline Oak Green 24pt defaults
     reloaded.resetToDefaults()
     exit(0)

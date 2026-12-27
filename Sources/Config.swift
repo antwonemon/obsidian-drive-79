@@ -49,6 +49,38 @@ enum CaliperColor: String, CaseIterable, Codable {
     }
 }
 
+enum FollowMode: String, CaseIterable, Codable {
+    case activeWindow = "Active Window"
+    case activeDisplay = "Active Display"
+}
+
+enum SeasonalEffect: String, CaseIterable, Codable {
+    case off = "Off"
+    case auto = "Auto (Season)"
+    case snow = "Snow"
+    case rain = "Rain"
+    case fog = "Fog"
+    case sun = "Sunbeams"
+    case leaves = "Autumn Leaves"
+    case blossoms = "Cherry Blossoms"
+
+    func resolved(for date: Date = Date()) -> SeasonalEffect {
+        guard self == .auto else { return self }
+        let month = Calendar.current.component(.month, from: date)
+        switch month {
+        case 12, 1, 2: return .snow
+        case 3, 4, 5:  return .blossoms
+        case 6, 7, 8:  return .sun
+        default:       return .leaves
+        }
+    }
+}
+
+enum WeatherScope: String, CaseIterable, Codable {
+    case activeWindow = "Active Window"
+    case fullScreen = "Full Display"
+}
+
 struct PaintSwatch: Identifiable, Equatable {
     let id: String
     let name: String
@@ -85,7 +117,7 @@ final class GraphicsSettings: Codable {
     static let legacyKeyV5 = "local.obsidian.drive79.settings.v5"
 
     var onChange: (() -> Void)?          // Visual appearance change -> re-bake cached sprites once!
-    var onLayoutChange: (() -> Void)?    // Size/speed/offset/road/pause change -> zero re-bake cost!
+    var onLayoutChange: (() -> Void)?    // Size/speed/offset/road/pause/follow/weather change -> zero re-bake cost!
 
     // Car Appearance
     var paintR: Float = 0.07             // User's baseline: Oak Green Metallic (265)
@@ -112,12 +144,25 @@ final class GraphicsSettings: Codable {
     var roadLineEnabled: Bool = true     // Animated dashed white road line
     var roadLineOpacity: Float = 0.78    // 0.1 .. 1.0
 
-    // General
+    // Seasonal Effects (pure CALayer compositor, zero continuous Metal overhead)
+    var seasonalEffect: SeasonalEffect = .auto
+    var seasonalIntensity: Float = 0.55  // 0.15 .. 1.0
+    var seasonalWind: Float = 0.15       // -1.0 .. +1.0
+    var seasonalInteractive: Bool = true // Cursor brush/gust + car slipstream + headlight glow
+    var weatherScope: WeatherScope = .activeWindow
+
+    // General & Window Tracking
+    var followMode: FollowMode = .activeWindow
     var vehicleSize: Float = 24          // User's baseline: subtle miniature 24 pt (20..120 pt)
     var vehicleSpeed: Float = 109        // User's baseline: smooth 109 pt/s (20..220 pt/s)
     var verticalOffset: Float = 5.4      // User's baseline: right along bottom edge (-6..120 pt)
     var launchAtLogin: Bool = false
     var paused: Bool = false
+
+    // Resolved active seasonal effect (expands .auto by current month)
+    var effectiveSeasonalEffect: SeasonalEffect {
+        seasonalEffect.resolved()
+    }
 
     // Internal compatibility properties used by VehicleRig
     var brakeLightsEnabled: Bool { true }
@@ -159,10 +204,48 @@ final class GraphicsSettings: Codable {
         case paintR, paintG, paintB, paintFinish, rimStyle, rimColor, caliperColor
         case windowTint, headlightsOn, headlightBrightness, headlightBeamLength, headlightTempK, taillightsOn, sideDecalEnabled
         case ambientLighting, lightingIntensity, lightingDirection, shadowIntensity, reflectionIntensity, roadLineEnabled, roadLineOpacity
-        case vehicleSize, vehicleSpeed, verticalOffset, launchAtLogin, paused
+        case seasonalEffect, seasonalIntensity, seasonalWind, seasonalInteractive, weatherScope
+        case followMode, vehicleSize, vehicleSpeed, verticalOffset, launchAtLogin, paused
     }
 
     init() {}
+
+    required init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = GraphicsSettings()
+        paintR = try c.decodeIfPresent(Float.self, forKey: .paintR) ?? d.paintR
+        paintG = try c.decodeIfPresent(Float.self, forKey: .paintG) ?? d.paintG
+        paintB = try c.decodeIfPresent(Float.self, forKey: .paintB) ?? d.paintB
+        paintFinish = try c.decodeIfPresent(PaintFinish.self, forKey: .paintFinish) ?? d.paintFinish
+        rimStyle = try c.decodeIfPresent(RimStyle.self, forKey: .rimStyle) ?? d.rimStyle
+        rimColor = try c.decodeIfPresent(RimColor.self, forKey: .rimColor) ?? d.rimColor
+        caliperColor = try c.decodeIfPresent(CaliperColor.self, forKey: .caliperColor) ?? d.caliperColor
+        windowTint = try c.decodeIfPresent(Float.self, forKey: .windowTint) ?? d.windowTint
+        headlightsOn = try c.decodeIfPresent(Bool.self, forKey: .headlightsOn) ?? d.headlightsOn
+        headlightBrightness = try c.decodeIfPresent(Float.self, forKey: .headlightBrightness) ?? d.headlightBrightness
+        headlightBeamLength = try c.decodeIfPresent(Float.self, forKey: .headlightBeamLength) ?? d.headlightBeamLength
+        headlightTempK = try c.decodeIfPresent(Float.self, forKey: .headlightTempK) ?? d.headlightTempK
+        taillightsOn = try c.decodeIfPresent(Bool.self, forKey: .taillightsOn) ?? d.taillightsOn
+        sideDecalEnabled = try c.decodeIfPresent(Bool.self, forKey: .sideDecalEnabled) ?? d.sideDecalEnabled
+        ambientLighting = try c.decodeIfPresent(Float.self, forKey: .ambientLighting) ?? d.ambientLighting
+        lightingIntensity = try c.decodeIfPresent(Float.self, forKey: .lightingIntensity) ?? d.lightingIntensity
+        lightingDirection = try c.decodeIfPresent(Float.self, forKey: .lightingDirection) ?? d.lightingDirection
+        shadowIntensity = try c.decodeIfPresent(Float.self, forKey: .shadowIntensity) ?? d.shadowIntensity
+        reflectionIntensity = try c.decodeIfPresent(Float.self, forKey: .reflectionIntensity) ?? d.reflectionIntensity
+        roadLineEnabled = try c.decodeIfPresent(Bool.self, forKey: .roadLineEnabled) ?? d.roadLineEnabled
+        roadLineOpacity = try c.decodeIfPresent(Float.self, forKey: .roadLineOpacity) ?? d.roadLineOpacity
+        seasonalEffect = try c.decodeIfPresent(SeasonalEffect.self, forKey: .seasonalEffect) ?? d.seasonalEffect
+        seasonalIntensity = Float(max(0.15, min(1.0, try c.decodeIfPresent(Float.self, forKey: .seasonalIntensity) ?? d.seasonalIntensity)))
+        seasonalWind = Float(max(-1.0, min(1.0, try c.decodeIfPresent(Float.self, forKey: .seasonalWind) ?? d.seasonalWind)))
+        seasonalInteractive = try c.decodeIfPresent(Bool.self, forKey: .seasonalInteractive) ?? d.seasonalInteractive
+        weatherScope = try c.decodeIfPresent(WeatherScope.self, forKey: .weatherScope) ?? d.weatherScope
+        followMode = try c.decodeIfPresent(FollowMode.self, forKey: .followMode) ?? d.followMode
+        vehicleSize = try c.decodeIfPresent(Float.self, forKey: .vehicleSize) ?? d.vehicleSize
+        vehicleSpeed = try c.decodeIfPresent(Float.self, forKey: .vehicleSpeed) ?? d.vehicleSpeed
+        verticalOffset = try c.decodeIfPresent(Float.self, forKey: .verticalOffset) ?? d.verticalOffset
+        launchAtLogin = try c.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? d.launchAtLogin
+        paused = try c.decodeIfPresent(Bool.self, forKey: .paused) ?? d.paused
+    }
 
     func resetToDefaults() {
         let def = GraphicsSettings()
@@ -183,6 +266,12 @@ final class GraphicsSettings: Codable {
         reflectionIntensity = def.reflectionIntensity
         roadLineEnabled = def.roadLineEnabled
         roadLineOpacity = def.roadLineOpacity
+        seasonalEffect = def.seasonalEffect
+        seasonalIntensity = def.seasonalIntensity
+        seasonalWind = def.seasonalWind
+        seasonalInteractive = def.seasonalInteractive
+        weatherScope = def.weatherScope
+        followMode = def.followMode
         vehicleSize = def.vehicleSize
         vehicleSpeed = def.vehicleSpeed
         verticalOffset = def.verticalOffset

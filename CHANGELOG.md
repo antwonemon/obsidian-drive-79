@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.1.0 (Build 12) — Active Window / Space Following & Lightweight Interactive Seasons
+- **Follows Focused Window, Spaces & Displays (`OverlayController.swift`):**
+  - Switched `collectionBehavior` from `.moveToActiveSpace` → **`.canJoinAllSpaces`** (`[.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .stationary]`) so the overlay stays visible across **every Space, full-screen app, and tab** without dropping behind on transitions.
+  - Added lightweight frontmost-window tracking via `CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)` (no Accessibility or Screen Recording permissions required), with multi-monitor coordinate conversion and automatic fallback to the active display's `visibleFrame` (e.g., Finder desktop / full-screen apps).
+  - Re-asserts panel ordering immediately on `activeSpaceDidChangeNotification`, `didActivateApplicationNotification`, and `didDeactivateApplicationNotification`, plus a gentle 4 Hz move/resize check while active (0 Hz when paused/asleep/locked).
+  - Added **`Follow`** mode selector (`Active Window` / `Active Display`) in both Settings and the `911` menu bar.
+- **Lightweight Interactive Seasonal Effects (`SeasonalEffectView.swift`, `Config.swift`, `SettingsWindow.swift`):**
+  - Added pure pooled-`CALayer` seasonal overlay in a separate click-through `weatherPanel` (ordered behind the car strip; completely `orderOut(nil)` when `Off` for **0** extra CPU/RAM/surface).
+  - Effects: **`Off`**, **`Auto (Season)`** (Dec–Feb Snow, Mar–May Blossoms, Jun–Aug Sunbeams, Sep–Nov Leaves), **`Snow`**, **`Rain`**, **`Fog`**, **`Sunbeams`**, **`Autumn Leaves`**, and **`Cherry Blossoms`**.
+  - **100% click-through interactivity** (no permissions needed): cursor brush/repel + fast-swipe wind gusts via `NSEvent.mouseLocation`, Porsche slipstream wake lifting nearby flakes/leaves/petals, headlight beam illumination boost, road splash ripples & settling snow specks, and fog parting around the pointer.
+  - Added **Intensity**, **Wind**, **Weather Area** (`Active Window` / `Full Display`), and **Interactive (Cursor & Car)** controls in Settings, plus quick **`Season`** submenu in the `911` menu bar.
+  - Halves particle counts automatically in macOS Low Power Mode.
+- **Measured Live Footprint (60 FPS active w/ Snow + Window Tracking):** **`4.2%` CPU**, **`27 MB` RAM**, **`4.3` POWER** (`0.0146 ms/frame` snow update, `0.0033 ms/frame` car update). Persistence round-trip & `Auto` season resolution PASS.
+- **Cleanup:** Removed older `ObsidianDrive79`, `ObsidianDrive79-backup-v0.2.0`, and zip archives from `~/Downloads` (v0.2.0 baseline remains preserved in git commit `85f1010`).
+
 ## 1.0.1 (Build 11) — Cached Headlight Beams & Visible Dashed White Road Markings
 - **Headlight Beams (`SpriteOverlayView.swift`, `Renderer.swift`):** Added pre-rendered cached soft feathered headlight cone beam + subtle road illumination pool originating from the exact projected H4 headlight position (`headlightRightNorm` / `headlightLeftNorm`). Follows car direction, pitch, flip, and hop; customizable **Brightness**, **Beam Length (`0.4–2.5×`)**, and **Color Temperature (`3000–6500 K`)**; completely hidden when headlights are off.
 - **Fixed Road Markings:** Replaced the faint masked solid line (which sat behind the shadow layer and triggered CoreAnimation offscreen mask allocations) with **7 reusable zero-mask rounded white dash `CALayer`s** locked to world coordinates so dashes smoothly scroll past in sync with driving speed, fading in ahead and out behind the car. Added **Road Line Opacity (`10–100%`)** slider alongside visibility toggle.

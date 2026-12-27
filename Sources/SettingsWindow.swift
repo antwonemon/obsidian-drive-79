@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// Clean, minimal, native macOS customization settings for Obsidian Drive '79.
-/// Zero technical/experimental clutter — only appearance, lighting, environment, and general options!
+/// Zero technical/experimental clutter — appearance, lighting, seasonal atmosphere, and window-following!
 final class SettingsWindowController: NSWindowController {
     init(settings: GraphicsSettings) {
         let vm = SettingsViewModel(settings: settings)
@@ -10,7 +10,7 @@ final class SettingsWindowController: NSWindowController {
         let win = NSWindow(contentViewController: hosting)
         win.title = "Obsidian Drive '79"
         win.styleMask = [.titled, .closable, .miniaturizable]
-        win.setContentSize(NSSize(width: 440, height: 610))
+        win.setContentSize(NSSize(width: 440, height: 670))
         win.appearance = NSAppearance(named: .darkAqua)
         win.isReleasedWhenClosed = false
         win.center()
@@ -128,7 +128,32 @@ struct SettingsRootView: View {
                 }
             }
 
+            Section("Seasonal Effects") {
+                Picker("Season", selection: layoutBinding(\.seasonalEffect)) {
+                    ForEach(SeasonalEffect.allCases, id: \.self) { eff in
+                        if eff == .auto {
+                            Text("Auto (\(eff.resolved().rawValue))").tag(eff)
+                        } else {
+                            Text(eff.rawValue).tag(eff)
+                        }
+                    }
+                }
+                if vm.settings.seasonalEffect != .off {
+                    sliderRow("Intensity", layoutBinding(\.seasonalIntensity), 0.15...1.0, "%.0f%%", 100)
+                    sliderRow("Wind", layoutBinding(\.seasonalWind), -1.0...1.0, "%+.0f%%", 100)
+                    Picker("Weather Area", selection: layoutBinding(\.weatherScope)) {
+                        ForEach(WeatherScope.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    Toggle("Interactive (Cursor & Car)", isOn: layoutBinding(\.seasonalInteractive))
+                }
+            }
+
             Section("General") {
+                Picker("Follow", selection: layoutBinding(\.followMode)) {
+                    ForEach(FollowMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
                 sliderRow("Car Size", layoutBinding(\.vehicleSize), 20...120, "%.0f pt", 1)
                 sliderRow("Driving Speed", layoutBinding(\.vehicleSpeed), 20...220, "%.0f pt/s", 1)
                 sliderRow("Vertical Position", layoutBinding(\.verticalOffset), -6...120, "%.0f pt", 1)
@@ -149,7 +174,7 @@ struct SettingsRootView: View {
         }
         .formStyle(.grouped)
         .tint(accent)
-        .frame(width: 440, height: 610)
+        .frame(width: 440, height: 670)
         .preferredColorScheme(.dark)
     }
 

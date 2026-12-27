@@ -1,12 +1,13 @@
 import AppKit
+import CoreGraphics
 import Metal
 import QuartzCore
 
-/// Final ultra-lightweight native macOS overlay controller (Obsidian Drive '79 v1.0.0).
+/// Final ultra-lightweight native macOS overlay controller (Obsidian Drive '79 v1.1.0).
 /// - Zero continuous Metal GPU usage while cruising (pure WindowServer CALayer transforms!)
+/// - Follows the focused app window across Spaces, full-screen apps, tabs, and multiple displays
+/// - Lightweight interactive seasonal overlay (Snow, Rain, Fog, Sunbeams, Leaves, Blossoms)
 /// - Adaptive frame pacing: smooth 60 FPS active, 30 FPS in macOS Low Power Mode, 0 FPS suspended
-/// - Automatic suspension on display sleep, system sleep, screen lock, pause, or hidden
-/// - Zero polling timers when suspended, zero memory leaks, Dock & auto-hide Dock aware
 final class OverlayController: NSObject, NSApplicationDelegate {
     let settings = GraphicsSettings.load()
     let rig = VehicleRig()
@@ -14,16 +15,30 @@ final class OverlayController: NSObject, NSApplicationDelegate {
     private var baker: PorscheSpriteBaker!
     private var panel: NSPanel!
     private var overlayView: SpriteOverlayView!
+    private var weatherPanel: NSPanel!
+    private var weatherView: SeasonalEffectView!
+
     private var statusItem: NSStatusItem!
     private var statusLineItem: NSMenuItem!
+    private var followMenuItems: [FollowMode: NSMenuItem] = [:]
+    private var seasonMenuItems: [SeasonalEffect: NSMenuItem] = [:]
     private var settingsWC: SettingsWindowController?
 
     private var animTimer: Timer?
     private var lastTickTime: TimeInterval = ProcessInfo.processInfo.systemUptime
+    private var lastFocusCheck: TimeInterval = 0
     private var lastDockCheck: TimeInterval = 0
+
+    // Cached geometry for focused target (either focused window clamped to visibleFrame, or full visibleFrame)
     private var cachedVisibleFrame: CGRect = CGRect(x: 0, y: 0, width: 1512, height: 944)
+    private var targetDriveFrame: CGRect = CGRect(x: 0, y: 0, width: 1512, height: 944)
+    private var targetWeatherFrame: CGRect = CGRect(x: 0, y: 0, width: 1512, height: 944)
+    private var lastPanelFrame: CGRect = .zero
+    private var lastWeatherFrame: CGRect = .zero
     private var smoothedBaseY: CGFloat = 0
     private var hasSmoothedY: Bool = false
+    private var lastTargetWindowID: CGWindowID = 0
+    private var ownPID: pid_t = ProcessInfo.processInfo.processIdentifier
 
     private var isDisplaySleeping = false
     private var isScreenLocked = false
@@ -51,26 +66,22 @@ final class OverlayController: NSObject, NSApplicationDelegate {
         }
         self.baker = b
 
-        refreshVisibleFrameCache()
-        let stripFrame = computeStripFrame()
-        panel = NSPanel(
-            contentRect: stripFrame,
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false
-        )
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = false
-        panel.ignoresMouseEvents = true
-        panel.level = .floating
-        panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .ignoresCycle, .stationary]
-        panel.hidesOnDeactivate = false
-        panel.isReleasedWhenClosed = false
+        refreshFocusTarget(force: true)
 
+        // 1. Car strip overlay panel (canJoinAllSpaces ensures visibility across ALL Spaces/full-screen tabs!)
+        let stripFrame = computeStripFrame()
+        panel = makeOverlayPanel(frame: stripFrame, level: .floating)
         overlayView = SpriteOverlayView(frame: NSRect(origin: .zero, size: stripFrame.size), rig: rig, settings: settings)
         overlayView.autoresizingMask = [.width, .height]
         panel.contentView = overlayView
+        lastPanelFrame = stripFrame
+
+        // 2. Separate lightweight weather panel (ordered BELOW car strip; completely ordered out when Off!)
+        weatherPanel = makeOverlayPanel(frame: targetWeatherFrame, level: .floating)
+        weatherView = SeasonalEffectView(frame: NSRect(origin: .zero, size: targetWeatherFrame.size))
+        weatherView.autoresizingMask = [.width, .height]
+        weatherPanel.contentView = weatherView
+        lastWeatherFrame = targetWeatherFrame
 
         // Initial one-shot 4x supersampled Metal sprite bake (~3 ms)
         rebakeNow()
@@ -80,23 +91,205 @@ final class OverlayController: NSObject, NSApplicationDelegate {
         settings.onLayoutChange = { [weak self] in self?.applyLayoutChange() }
 
         registerSystemObservers()
-        panel.orderFrontRegardless()
+        orderPanels()
+        syncWeatherPanelVisibility()
         updateScheduler()
+    }
+
+    private func makeOverlayPanel(frame: NSRect, level: NSWindow.Level) -> NSPanel {
+        let p = NSPanel(
+            contentRect: frame,
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        p.isOpaque = false
+        p.backgroundColor = .clear
+        p.hasShadow = false
+        p.ignoresMouseEvents = true
+        p.level = level
+        // CRITICAL: .canJoinAllSpaces (NOT .moveToActiveSpace!) keeps the overlay present on every Space & full-screen app!
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .stationary]
+        p.hidesOnDeactivate = false
+        p.isReleasedWhenClosed = false
+        return p
+    }
+
+    private func orderPanels() {
+        guard !isDisplaySleeping && !isScreenLocked else { return }
+        if settings.effectiveSeasonalEffect != .off {
+            weatherPanel.orderFrontRegardless()
+            panel.order(.above, relativeTo: weatherPanel.windowNumber)
+        } else {
+            weatherPanel.orderOut(nil)
+            panel.orderFrontRegardless()
+        }
     }
 
     private func computeStripFrame() -> NSRect {
         let h = CGFloat(max(58, settings.vehicleSize * 1.95))
-        let y = (hasSmoothedY ? smoothedBaseY : (cachedVisibleFrame.minY + CGFloat(settings.verticalOffset))) - 10.0
-        return NSRect(x: cachedVisibleFrame.minX, y: y, width: cachedVisibleFrame.width, height: h)
+        let y = (hasSmoothedY ? smoothedBaseY : (targetDriveFrame.minY + CGFloat(settings.verticalOffset))) - 10.0
+        return NSRect(x: targetDriveFrame.minX, y: y, width: max(120, targetDriveFrame.width), height: h)
     }
 
-    private func activeDisplay() -> NSScreen? {
-        return NSScreen.screens.first(where: { $0.frame.contains(rig.worldCenter) }) ?? NSScreen.main ?? NSScreen.screens.first
+    private func primaryScreenHeight() -> CGFloat {
+        return NSScreen.screens.first(where: { $0.frame.origin == .zero })?.frame.height
+            ?? NSScreen.screens.first?.frame.height
+            ?? 900.0
     }
 
-    private func refreshVisibleFrameCache() {
-        if let s = activeDisplay() {
+    private func screenContaining(_ rect: CGRect) -> NSScreen? {
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        if let hit = NSScreen.screens.first(where: { $0.frame.contains(center) }) {
+            return hit
+        }
+        return NSScreen.screens.max(by: { a, b in
+            let ia = a.frame.intersection(rect)
+            let ib = b.frame.intersection(rect)
+            let aa = ia.isNull ? 0 : ia.width * ia.height
+            let ab = ib.isNull ? 0 : ib.width * ib.height
+            return aa < ab
+        })
+    }
+
+    private func activeDisplayFallback() -> NSScreen? {
+        // Prefer the display under the pointer or NSScreen.main so switching monitors always follows focus!
+        let mouse = NSEvent.mouseLocation
+        if let ms = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) {
+            return ms
+        }
+        return NSScreen.main ?? NSScreen.screens.first
+    }
+
+    /// Lightweight frontmost-window lookup using CGWindowListCopyWindowInfo (NO Accessibility / Screen Recording permission needed!).
+    private func queryFocusedWindow() -> (id: CGWindowID, rect: CGRect)? {
+        guard let frontApp = NSWorkspace.shared.frontmostApplication else { return nil }
+        let pid = frontApp.processIdentifier
+        if pid == ownPID { return nil } // Ignore our own Settings window
+        // On Finder with no normal window open, fall back to active display
+        let isFinder = frontApp.bundleIdentifier == "com.apple.finder"
+
+        let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
+        guard let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else {
+            return nil
+        }
+
+        let primaryH = primaryScreenHeight()
+        for info in list {
+            guard let ownerPID = info[kCGWindowOwnerPID as String] as? pid_t, ownerPID == pid else { continue }
+            let layer = info[kCGWindowLayer as String] as? Int ?? -1
+            if layer != 0 { continue } // Only normal application windows
+            let alpha = info[kCGWindowAlpha as String] as? Double ?? 1.0
+            if alpha < 0.1 { continue }
+
+            guard let boundsDict = info[kCGWindowBounds as String] as? [String: Any],
+                  let qRect = CGRect(dictionaryRepresentation: boundsDict as CFDictionary) else { continue }
+
+            // Ignore tiny popups, toolbars, status strips, or Finder's invisible desktop window
+            if qRect.width < 160 || qRect.height < 100 { continue }
+            if isFinder && qRect.width >= (NSScreen.main?.frame.width ?? 1200) - 2 && qRect.height >= (NSScreen.main?.frame.height ?? 800) - 2 {
+                continue
+            }
+
+            // Convert Quartz top-left coordinates to AppKit bottom-left screen coordinates
+            let appKitRect = CGRect(
+                x: qRect.origin.x,
+                y: primaryH - qRect.maxY,
+                width: qRect.width,
+                height: qRect.height
+            )
+            let wid = (info[kCGWindowNumber as String] as? NSNumber)?.uint32Value ?? 0
+            return (wid, appKitRect)
+        }
+        return nil
+    }
+
+    private func refreshFocusTarget(force: Bool = false) {
+        let prevDrive = targetDriveFrame
+        var chosenScreen = activeDisplayFallback()
+        var newDrive = chosenScreen?.visibleFrame ?? cachedVisibleFrame
+        var newWeather = newDrive
+        var newWID: CGWindowID = 0
+
+        if settings.followMode == .activeWindow, let focused = queryFocusedWindow() {
+            newWID = focused.id
+            if let s = screenContaining(focused.rect) {
+                chosenScreen = s
+            }
+            let vis = chosenScreen?.visibleFrame ?? newDrive
+            // Intersect with display visibleFrame so the car never clips under the Dock, menu bar, or notch!
+            let clamped = focused.rect.intersection(vis)
+            if !clamped.isNull && clamped.width >= 160 && clamped.height >= 80 {
+                newDrive = clamped
+                newWeather = (settings.weatherScope == .fullScreen) ? vis : clamped
+            } else {
+                newDrive = vis
+                newWeather = vis
+            }
+        } else {
+            let vis = chosenScreen?.visibleFrame ?? cachedVisibleFrame
+            newDrive = vis
+            newWeather = vis
+        }
+
+        if let s = chosenScreen {
             cachedVisibleFrame = s.visibleFrame
+        }
+
+        let switchedWindow = (newWID != lastTargetWindowID) || abs(newDrive.minX - prevDrive.minX) > 2 || abs(newDrive.width - prevDrive.width) > 2
+        let movedY = abs(newDrive.minY - prevDrive.minY) > 2
+        lastTargetWindowID = newWID
+        targetDriveFrame = newDrive
+        targetWeatherFrame = newWeather
+
+        guard force || switchedWindow || movedY else { return }
+
+        if panel != nil {
+            // Re-seat car cleanly if we jumped across monitors or onto a completely different window
+            let minX = newDrive.minX + CGFloat(max(30, settings.vehicleSize * 0.72))
+            let maxX = max(minX + 40, newDrive.maxX - CGFloat(max(30, settings.vehicleSize * 0.72)))
+            if force || !hasSmoothedY || rig.patrolX < minX - 80 || rig.patrolX > maxX + 80 {
+                smoothedBaseY = newDrive.minY + CGFloat(settings.verticalOffset)
+                hasSmoothedY = true
+                if !rig.patrolInitialized || rig.patrolX < minX || rig.patrolX > maxX {
+                    rig.patrolX = minX + (maxX - minX) * 0.30
+                }
+            }
+            if switchedWindow {
+                let desired = computeStripFrame()
+                if abs(desired.minX - lastPanelFrame.minX) > 0.5 || abs(desired.width - lastPanelFrame.width) > 0.5 || abs(desired.height - lastPanelFrame.height) > 0.5 || abs(desired.minY - lastPanelFrame.minY) > 0.5 {
+                    panel.setFrame(desired, display: false)
+                    lastPanelFrame = desired
+                }
+            }
+            overlayView?.carPosX = rig.worldCenter.x - targetDriveFrame.minX
+        }
+
+        syncWeatherPanelFrame()
+    }
+
+    private func syncWeatherPanelFrame() {
+        guard weatherPanel != nil else { return }
+        if settings.effectiveSeasonalEffect == .off {
+            if weatherPanel.isVisible { weatherPanel.orderOut(nil) }
+            return
+        }
+        let wf = targetWeatherFrame
+        if abs(wf.minX - lastWeatherFrame.minX) > 1 || abs(wf.minY - lastWeatherFrame.minY) > 1 || abs(wf.width - lastWeatherFrame.width) > 1 || abs(wf.height - lastWeatherFrame.height) > 1 {
+            weatherPanel.setFrame(wf, display: false)
+            lastWeatherFrame = wf
+        }
+        weatherView.configure(effect: settings.effectiveSeasonalEffect, size: wf.size)
+    }
+
+    private func syncWeatherPanelVisibility() {
+        guard weatherPanel != nil else { return }
+        if settings.effectiveSeasonalEffect == .off || isDisplaySleeping || isScreenLocked {
+            weatherPanel.orderOut(nil)
+            weatherView.configure(effect: .off, size: .zero)
+        } else {
+            syncWeatherPanelFrame()
+            orderPanels()
         }
     }
 
@@ -118,11 +311,16 @@ final class OverlayController: NSObject, NSApplicationDelegate {
     }
 
     private func applyLayoutChange() {
-        smoothedBaseY = cachedVisibleFrame.minY + CGFloat(settings.verticalOffset)
+        refreshFocusTarget(force: true)
+        smoothedBaseY = targetDriveFrame.minY + CGFloat(settings.verticalOffset)
         hasSmoothedY = true
-        panel.setFrame(computeStripFrame(), display: false)
-        overlayView.carPosX = rig.worldCenter.x - cachedVisibleFrame.minX
+        let desired = computeStripFrame()
+        panel.setFrame(desired, display: false)
+        lastPanelFrame = desired
+        overlayView.carPosX = rig.worldCenter.x - targetDriveFrame.minX
         overlayView.updateFrame()
+        syncWeatherPanelVisibility()
+        syncMenuCheckmarks()
         updateScheduler()
         updateStatusLabel()
     }
@@ -133,6 +331,10 @@ final class OverlayController: NSObject, NSApplicationDelegate {
         ws.addObserver(self, selector: #selector(handleSuspendEvent), name: NSWorkspace.willSleepNotification, object: nil)
         ws.addObserver(self, selector: #selector(handleResumeEvent), name: NSWorkspace.screensDidWakeNotification, object: nil)
         ws.addObserver(self, selector: #selector(handleResumeEvent), name: NSWorkspace.didWakeNotification, object: nil)
+        // Instant response when switching apps, windows, Spaces, or full-screen tabs!
+        ws.addObserver(self, selector: #selector(handleFocusOrSpaceChange), name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
+        ws.addObserver(self, selector: #selector(handleFocusOrSpaceChange), name: NSWorkspace.didActivateApplicationNotification, object: nil)
+        ws.addObserver(self, selector: #selector(handleFocusOrSpaceChange), name: NSWorkspace.didDeactivateApplicationNotification, object: nil)
 
         let dn = DistributedNotificationCenter.default()
         dn.addObserver(self, selector: #selector(handleLock), name: NSNotification.Name("com.apple.screenIsLocked"), object: nil)
@@ -143,27 +345,45 @@ final class OverlayController: NSObject, NSApplicationDelegate {
         nc.addObserver(self, selector: #selector(handleScreenChange), name: NSApplication.didChangeScreenParametersNotification, object: nil)
     }
 
+    @objc private func handleFocusOrSpaceChange() {
+        guard !isDisplaySleeping && !isScreenLocked else { return }
+        // Immediate refresh + one short follow-up after Space/full-screen animation settles
+        refreshFocusTarget(force: false)
+        orderPanels()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { [weak self] in
+            guard let self = self, !self.isDisplaySleeping && !self.isScreenLocked else { return }
+            self.refreshFocusTarget(force: false)
+            self.orderPanels()
+        }
+    }
+
     @objc private func handleSuspendEvent() {
         isDisplaySleeping = true
+        syncWeatherPanelVisibility()
         updateScheduler()
     }
 
     @objc private func handleResumeEvent() {
         isDisplaySleeping = false
         lastTickTime = ProcessInfo.processInfo.systemUptime
-        refreshVisibleFrameCache()
+        refreshFocusTarget(force: true)
+        syncWeatherPanelVisibility()
+        orderPanels()
         updateScheduler()
     }
 
     @objc private func handleLock() {
         isScreenLocked = true
+        syncWeatherPanelVisibility()
         updateScheduler()
     }
 
     @objc private func handleUnlock() {
         isScreenLocked = false
         lastTickTime = ProcessInfo.processInfo.systemUptime
-        refreshVisibleFrameCache()
+        refreshFocusTarget(force: true)
+        syncWeatherPanelVisibility()
+        orderPanels()
         updateScheduler()
     }
 
@@ -173,19 +393,24 @@ final class OverlayController: NSObject, NSApplicationDelegate {
     }
 
     @objc private func handleScreenChange() {
-        refreshVisibleFrameCache()
+        refreshFocusTarget(force: true)
         overlayView.updateBackingScale()
+        weatherView.updateBackingScale()
         applyLayoutChange()
     }
 
     private func desiredFPS() -> Int {
-        if isDisplaySleeping || isScreenLocked || settings.paused {
+        if isDisplaySleeping || isScreenLocked {
             return 0 // Complete CPU/GPU suspension!
+        }
+        // Keep timer running at reduced 30 FPS if paused BUT seasonal weather is still active
+        if settings.paused {
+            return settings.effectiveSeasonalEffect == .off ? 0 : 30
         }
         if ProcessInfo.processInfo.isLowPowerModeEnabled {
             return 30
         }
-        let screenMax = activeDisplay()?.maximumFramesPerSecond ?? 60
+        let screenMax = NSScreen.screens.first(where: { $0.frame.contains(rig.worldCenter) })?.maximumFramesPerSecond ?? 60
         return min(60, max(30, screenMax))
     }
 
@@ -218,14 +443,18 @@ final class OverlayController: NSObject, NSApplicationDelegate {
 
     private func updateStatusLabel() {
         guard statusLineItem != nil else { return }
+        let eff = settings.effectiveSeasonalEffect
+        let weatherSuffix = eff == .off ? "" : " • \(eff.rawValue)"
         if isDisplaySleeping || isScreenLocked {
             statusLineItem.title = "Suspended (Power Saving)"
-        } else if settings.paused {
+        } else if settings.paused && eff == .off {
             statusLineItem.title = "Parked (0% CPU)"
+        } else if settings.paused {
+            statusLineItem.title = "Parked • \(activeFPS) FPS\(weatherSuffix)"
         } else if ProcessInfo.processInfo.isLowPowerModeEnabled {
-            statusLineItem.title = "Driving • 30 FPS (Low Power)"
+            statusLineItem.title = "Driving • 30 FPS (Low Power)\(weatherSuffix)"
         } else {
-            statusLineItem.title = "Driving • \(activeFPS) FPS"
+            statusLineItem.title = "Driving • \(activeFPS) FPS\(weatherSuffix)"
         }
     }
 
@@ -234,33 +463,63 @@ final class OverlayController: NSObject, NSApplicationDelegate {
         let dt = Float(min(max(now - lastTickTime, 0.001), 0.05))
         lastTickTime = now
 
-        // Gentle 1 Hz check for auto-hidden Dock expand/collapse
-        if now - lastDockCheck > 1.0 {
+        // Lightweight 4 Hz check for focused window moves/resizes or tab switches within the same app
+        if now - lastFocusCheck > 0.25 {
+            lastFocusCheck = now
+            refreshFocusTarget(force: false)
+        } else if now - lastDockCheck > 1.0 {
             lastDockCheck = now
-            refreshVisibleFrameCache()
+            refreshFocusTarget(force: false)
         }
 
         rig.updatePatrol(
             dt: dt,
-            screenVisibleFrame: cachedVisibleFrame,
+            screenVisibleFrame: targetDriveFrame,
             shouldDrive: !settings.paused,
             settings: settings,
             exhaustLocalAnchor: baker.model.exhaustAnchor
         )
 
-        // Move window ONLY if the macOS Dock expanded/collapsed (rare!), ZERO window-move IPC while cruising!
+        // Move strip window ONLY if the focused window or Dock moved (ZERO window-move IPC while cruising!)
         let targetY = rig.worldCenter.y
         if !hasSmoothedY {
             smoothedBaseY = targetY
             hasSmoothedY = true
-            panel.setFrame(computeStripFrame(), display: false)
+            let desired = computeStripFrame()
+            panel.setFrame(desired, display: false)
+            lastPanelFrame = desired
         } else if abs(targetY - smoothedBaseY) > 0.5 {
-            smoothedBaseY += (targetY - smoothedBaseY) * min(1.0, CGFloat(dt) * 10.0)
-            panel.setFrameOrigin(NSPoint(x: cachedVisibleFrame.minX, y: smoothedBaseY - 10.0))
+            smoothedBaseY += (targetY - smoothedBaseY) * min(1.0, CGFloat(dt) * 14.0)
+            let newOrigin = NSPoint(x: targetDriveFrame.minX, y: smoothedBaseY - 10.0)
+            panel.setFrameOrigin(newOrigin)
+            lastPanelFrame.origin = newOrigin
         }
 
-        overlayView.carPosX = rig.worldCenter.x - cachedVisibleFrame.minX
+        overlayView.carPosX = rig.worldCenter.x - targetDriveFrame.minX
         overlayView.updateFrame()
+
+        // Step lightweight interactive seasonal overlay (0% cost when Off!)
+        if settings.effectiveSeasonalEffect != .off {
+            let carLenPt = CGFloat(max(20, settings.vehicleSize))
+            let carLocalX = rig.worldCenter.x - targetWeatherFrame.minX
+            let carLocalY = (smoothedBaseY - targetWeatherFrame.minY)
+            let hopPt = CGFloat(max(0, rig.hopHeight)) * (carLenPt * 0.28)
+            let facingDir: CGFloat = cos(rig.carYaw) >= 0 ? 1.0 : -1.0
+            let beamLenPt = carLenPt * CGFloat(max(0.4, min(2.5, settings.headlightBeamLength))) * 1.15
+            weatherView.step(
+                dt: dt,
+                settings: settings,
+                windowOrigin: targetWeatherFrame.origin,
+                carLocalX: carLocalX,
+                carLocalY: carLocalY,
+                carSpeedX: CGFloat(rig.currentSpeed),
+                carLengthPt: carLenPt,
+                carHopPt: hopPt,
+                headlightsOn: settings.headlightsOn,
+                headlightDir: facingDir,
+                headlightLenPt: beamLenPt
+            )
+        }
     }
 
     private func setupStatusBarMenu() {
@@ -275,6 +534,33 @@ final class OverlayController: NSObject, NSApplicationDelegate {
         settingsMI.target = self
         menu.addItem(settingsMI)
 
+        // Follow Mode submenu
+        let followRoot = NSMenuItem(title: "Follow", action: nil, keyEquivalent: "")
+        let followSub = NSMenu()
+        for mode in FollowMode.allCases {
+            let mi = NSMenuItem(title: mode.rawValue, action: #selector(selectFollowMode(_:)), keyEquivalent: "")
+            mi.target = self
+            mi.representedObject = mode.rawValue
+            followSub.addItem(mi)
+            followMenuItems[mode] = mi
+        }
+        followRoot.submenu = followSub
+        menu.addItem(followRoot)
+
+        // Season submenu
+        let seasonRoot = NSMenuItem(title: "Season", action: nil, keyEquivalent: "")
+        let seasonSub = NSMenu()
+        for eff in SeasonalEffect.allCases {
+            let mi = NSMenuItem(title: eff.rawValue, action: #selector(selectSeason(_:)), keyEquivalent: "")
+            mi.target = self
+            mi.representedObject = eff.rawValue
+            seasonSub.addItem(mi)
+            seasonMenuItems[eff] = mi
+        }
+        seasonRoot.submenu = seasonSub
+        menu.addItem(seasonRoot)
+
+        menu.addItem(.separator())
         let pauseMI = NSMenuItem(title: "Pause / Resume", action: #selector(togglePause), keyEquivalent: " ")
         pauseMI.target = self
         menu.addItem(pauseMI)
@@ -289,7 +575,33 @@ final class OverlayController: NSObject, NSApplicationDelegate {
         menu.addItem(quitMI)
 
         statusItem.menu = menu
+        syncMenuCheckmarks()
         updateStatusLabel()
+    }
+
+    private func syncMenuCheckmarks() {
+        for (m, item) in followMenuItems {
+            item.state = (settings.followMode == m) ? .on : .off
+        }
+        for (eff, item) in seasonMenuItems {
+            item.state = (settings.seasonalEffect == eff) ? .on : .off
+        }
+    }
+
+    @objc private func selectFollowMode(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String,
+              let mode = FollowMode(rawValue: raw) else { return }
+        settings.followMode = mode
+        settings.save()
+        applyLayoutChange()
+    }
+
+    @objc private func selectSeason(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String,
+              let eff = SeasonalEffect(rawValue: raw) else { return }
+        settings.seasonalEffect = eff
+        settings.save()
+        applyLayoutChange()
     }
 
     @objc func openSettings() {
