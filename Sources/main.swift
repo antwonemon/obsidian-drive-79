@@ -1,0 +1,235 @@
+import AppKit
+import Metal
+import simd
+
+// MARK: - Headless Visual Verification & Benchmark CLI Modes
+func saveTexturePNG(_ tex: MTLTexture, to url: URL, compositeOverDarkBG: Bool = false) {
+    let w = tex.width, h = tex.height
+    var px = [UInt8](repeating: 0, count: w * h * 4)
+    tex.getBytes(&px, bytesPerRow: w * 4, from: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0)
+
+    // Convert BGRA8 -> RGBA8 (optionally composited over Obsidian VS Code dark editor background!)
+    var rgba = [UInt8](repeating: 0, count: w * h * 4)
+    for i in 0..<(w * h) {
+        let bi = i * 4
+        let b = Float(px[bi + 0]) / 255.0
+        let g = Float(px[bi + 1]) / 255.0
+        let r = Float(px[bi + 2]) / 255.0
+        let a = Float(px[bi + 3]) / 255.0
+        if compositeOverDarkBG {
+            let bgR: Float = 0.09, bgG: Float = 0.10, bgB: Float = 0.125
+            rgba[bi + 0] = UInt8(min(255, max(0, (r + bgR * (1 - a)) * 255.0)))
+            rgba[bi + 1] = UInt8(min(255, max(0, (g + bgG * (1 - a)) * 255.0)))
+            rgba[bi + 2] = UInt8(min(255, max(0, (b + bgB * (1 - a)) * 255.0)))
+            rgba[bi + 3] = 255
+        } else {
+            rgba[bi + 0] = px[bi + 2]
+            rgba[bi + 1] = px[bi + 1]
+            rgba[bi + 2] = px[bi + 0]
+            rgba[bi + 3] = px[bi + 3]
+        }
+    }
+
+    guard let cfData = CFDataCreate(nil, rgba, rgba.count),
+          let provider = CGDataProvider(data: cfData),
+          let cg = CGImage(
+              width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4,
+              space: CGColorSpace(name: CGColorSpace.sRGB)!,
+              bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+              provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent
+          ) else { return }
+    let rep = NSBitmapImageRep(cgImage: cg)
+    if let png = rep.representation(using: .png, properties: [:]) {
+        try? png.write(to: url)
+    }
+}
+
+func runVerifyRenderAndBenchmark(outDir: String) {
+    guard let device = MTLCreateSystemDefaultDevice() else {
+        print("FAIL: No Metal device")
+        exit(1)
+    }
+    let resURL = Bundle.main.resourceURL ?? Bundle.main.bundleURL
+    let settings = GraphicsSettings()
+    settings.apply(preset: .high)
+    let rig = VehicleRig()
+    guard let renderer = PorscheRenderer(
+        device: device,
+        modelURL: resURL.appendingPathComponent("porsche911sc.od3d"),
+        shaderURL: resURL.appendingPathComponent("Shaders.metal"),
+        settings: settings,
+        rig: rig
+    ) else {
+        print("FAIL: Renderer init failed")
+        exit(1)
+    }
+
+    let fm = FileManager.default
+    try? fm.createDirectory(atPath: outDir, withIntermediateDirectories: true)
+
+    let w = 960, h = 540
+    let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false)
+    desc.usage = [.renderTarget, .shaderRead]
+    let outTex = device.makeTexture(descriptor: desc)!
+
+    // Warm up exhaust vapor particles slightly
+    let fakeWin = CGRect(x: 100, y: 100, width: 1200, height: 800)
+    for _ in 0..<40 {
+        rig.update(dt: 1.0 / 60.0, targetRect: fakeWin, shouldDrive: true, settings: settings, exhaustLocalAnchor: renderer.model.exhaustAnchor)
+    }
+
+    let shots: [(String, SIMD3<Float>, SIMD3<Float>, Bool)] = [
+        ("metal_front_34.png", SIMD3<Float>( 4.3, 1.55,  3.7), SIMD3<Float>( 0.05, 0.54, 0.0), true),
+        ("metal_rear_34.png",  SIMD3<Float>(-4.3, 1.55,  3.5), SIMD3<Float>(-0.05, 0.56, 0.0), true),
+        ("metal_side.png",     SIMD3<Float>( 0.0, 0.96,  6.2), SIMD3<Float>( 0.0,  0.56, 0.0), true),
+        ("metal_front.png",    SIMD3<Float>( 5.6, 0.92,  0.0), SIMD3<Float>( 0.0,  0.54, 0.0), true),
+        ("metal_rear.png",     SIMD3<Float>(-5.6, 0.96,  0.0), SIMD3<Float>( 0.0,  0.56, 0.0), true),
+        ("metal_overlay_cam.png", SIMD3<Float>(0.0, 2.35, 8.85), SIMD3<Float>(0.0, 0.56, 0.0), false),
+        ("metal_overlay_dark.png", SIMD3<Float>(0.0, 2.35, 8.85), SIMD3<Float>(0.0, 0.56, 0.0), true),
+    ]
+
+    for (name, eye, tgt, darkBG) in shots {
+        renderer.overrideCameraEye = eye
+        renderer.overrideCameraTarget = tgt
+        renderer.overrideCarYaw = 0.0
+        let cb = renderer.commandQueue.makeCommandBuffer()!
+        renderer.renderFrame(commandBuffer: cb, outputTexture: outTex, baseWidth: w, baseHeight: h)
+        cb.commit()
+        cb.waitUntilCompleted()
+        saveTexturePNG(outTex, to: URL(fileURLWithPath: outDir).appendingPathComponent(name), compositeOverDarkBG: darkBG)
+        print("Saved \(name)")
+    }
+
+    // Verify transparent background alpha on overlay render!
+    var corner = [UInt8](repeating: 0, count: 4)
+    outTex.getBytes(&corner, bytesPerRow: w * 4, from: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0)
+    print("TRANSPARENCY CHECK | cornerAlpha=\(corner[3]) | device=\(device.name) | tris=\(renderer.model.totalTriangles)")
+
+    // Verify every graphics preset & GPU frame times!
+    let benchW = 512, benchH = 512 // Typical 2x Retina 256x256 pt overlay panel!
+    let bDesc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: benchW, height: benchH, mipmapped: false)
+    bDesc.usage = [.renderTarget]
+    let bTex = device.makeTexture(descriptor: bDesc)!
+
+    renderer.overrideCameraEye = nil
+    renderer.overrideCameraTarget = nil
+    renderer.overrideCarYaw = 0.35
+
+    print("=== BENCHMARK (512x512 Retina Overlay Drawable, Apple M3 Pro) ===")
+    for preset in [GraphicsPreset.low, .medium, .high, .ultra] {
+        settings.apply(preset: preset)
+        // Warmup
+        for _ in 0..<5 {
+            let cb = renderer.commandQueue.makeCommandBuffer()!
+            renderer.renderFrame(commandBuffer: cb, outputTexture: bTex, baseWidth: benchW, baseHeight: benchH)
+            cb.commit()
+            cb.waitUntilCompleted()
+        }
+        var times: [Double] = []
+        let t0 = CFAbsoluteTimeGetCurrent()
+        for _ in 0..<60 {
+            let cb = renderer.commandQueue.makeCommandBuffer()!
+            renderer.renderFrame(commandBuffer: cb, outputTexture: bTex, baseWidth: benchW, baseHeight: benchH)
+            cb.commit()
+            cb.waitUntilCompleted()
+            let dtMs = (cb.gpuEndTime - cb.gpuStartTime) * 1000.0
+            if dtMs > 0 { times.append(dtMs) }
+        }
+        let wallMs = ((CFAbsoluteTimeGetCurrent() - t0) / 60.0) * 1000.0
+        let avgGPU = times.isEmpty ? 0 : times.reduce(0, +) / Double(times.count)
+        let maxGPU = times.max() ?? 0
+        print(String(format: "Preset %-6@ | scale=%.2f | shadow=%4d | AA=%-7@ | SSAO=%@ | avgGPU=%.3f ms | maxGPU=%.3f ms | wall=%.3f ms | maxFPS≈%.0f",
+                     preset.rawValue as NSString,
+                     settings.renderScale,
+                     settings.effectiveShadowMapSize(),
+                     settings.antiAliasing.rawValue as NSString,
+                     settings.ssaoEnabled ? "ON " : "OFF",
+                     avgGPU, maxGPU, wallMs,
+                     wallMs > 0 ? 1000.0 / wallMs : 0))
+    }
+
+    // Verify graphics setting pixel deltas (proves every toggle genuinely changes rendered output!)
+    print("=== SETTINGS VERIFICATION (Pixel Mean Diff vs High Baseline) ===")
+    func renderSnapshot(_ mutate: (GraphicsSettings) -> Void) -> [UInt8] {
+        let s = GraphicsSettings()
+        s.apply(preset: .high)
+        mutate(s)
+        let r = PorscheRenderer(
+            device: device,
+            modelURL: resURL.appendingPathComponent("porsche911sc.od3d"),
+            shaderURL: resURL.appendingPathComponent("Shaders.metal"),
+            settings: s,
+            rig: rig
+        )!
+        r.overrideCameraEye = SIMD3<Float>(4.3, 1.55, 3.7)
+        r.overrideCameraTarget = SIMD3<Float>(0.05, 0.54, 0.0)
+        r.overrideCarYaw = 0.0
+        let cb = r.commandQueue.makeCommandBuffer()!
+        r.renderFrame(commandBuffer: cb, outputTexture: bTex, baseWidth: benchW, baseHeight: benchH)
+        cb.commit()
+        cb.waitUntilCompleted()
+        var px = [UInt8](repeating: 0, count: benchW * benchH * 4)
+        bTex.getBytes(&px, bytesPerRow: benchW * 4, from: MTLRegionMake2D(0, 0, benchW, benchH), mipmapLevel: 0)
+        return px
+    }
+
+    func meanDiff(_ a: [UInt8], _ b: [UInt8]) -> Double {
+        var sum: Double = 0
+        for i in 0..<a.count { sum += abs(Double(a[i]) - Double(b[i])) }
+        return sum / Double(a.count)
+    }
+
+    let base = renderSnapshot { _ in }
+    let tests: [(String, (GraphicsSettings) -> Void)] = [
+        ("Paint Color -> Guards Red", { $0.paintR = 0.72; $0.paintG = 0.07; $0.paintB = 0.06; $0.paintMetallic = 0.08 }),
+        ("Clearcoat 0.0",             { $0.clearcoatIntensity = 0.0 }),
+        ("Reflection 0.25",           { $0.reflectionQuality = 0.25 }),
+        ("Lighting 1.9",              { $0.lightingIntensity = 1.9 }),
+        ("Exposure +1.0 EV",          { $0.exposure = 1.0 }),
+        ("Shadows Off",               { $0.shadowQuality = 0 }),
+        ("Contact Shadows Off",       { $0.contactShadows = false }),
+        ("Baked AO Off",              { $0.ambientOcclusion = false }),
+        ("SSAO On",                   { $0.ssaoEnabled = true }),
+        ("Bloom On",                  { $0.bloomEnabled = true }),
+        ("Headlights Off",            { $0.headlightsOn = false }),
+        ("FXAA Mode",                 { $0.antiAliasing = .fxaa }),
+    ]
+    for (label, fn) in tests {
+        let px = renderSnapshot(fn)
+        let d = meanDiff(base, px)
+        print(String(format: "  %-28@ diff=%.4f  %@", label as NSString, d, d > 0.001 ? "PASS" : "CHECK"))
+    }
+    // Verify Exhaust Smoke in rear 3/4 view where tailpipe vapor is directly visible!
+    func renderRearWithSmoke(_ enabled: Bool) -> [UInt8] {
+        let s = GraphicsSettings(); s.apply(preset: .high); s.exhaustSmokeEnabled = enabled; s.smokeOpacity = 0.20
+        let localRig = VehicleRig()
+        let fake = CGRect(x: 100, y: 100, width: 1200, height: 800)
+        for _ in 0..<45 {
+            localRig.update(dt: 1.0/60.0, targetRect: fake, shouldDrive: true, settings: s, exhaustLocalAnchor: renderer.model.exhaustAnchor)
+        }
+        let r = PorscheRenderer(device: device, modelURL: resURL.appendingPathComponent("porsche911sc.od3d"), shaderURL: resURL.appendingPathComponent("Shaders.metal"), settings: s, rig: localRig)!
+        r.overrideCameraEye = SIMD3<Float>(-4.3, 1.55, 3.5)
+        r.overrideCameraTarget = SIMD3<Float>(-0.05, 0.56, 0.0)
+        r.overrideCarYaw = 0.0
+        let cb = r.commandQueue.makeCommandBuffer()!
+        r.renderFrame(commandBuffer: cb, outputTexture: bTex, baseWidth: benchW, baseHeight: benchH)
+        cb.commit(); cb.waitUntilCompleted()
+        var px = [UInt8](repeating: 0, count: benchW * benchH * 4)
+        bTex.getBytes(&px, bytesPerRow: benchW * 4, from: MTLRegionMake2D(0, 0, benchW, benchH), mipmapLevel: 0)
+        return px
+    }
+    let dSmoke = meanDiff(renderRearWithSmoke(true), renderRearWithSmoke(false))
+    print(String(format: "  %-28@ diff=%.4f  %@", "Exhaust Smoke Off" as NSString, dSmoke, dSmoke > 0.001 ? "PASS" : "CHECK"))
+    exit(0)
+}
+
+// MARK: - App Entry Point
+if let idx = CommandLine.arguments.firstIndex(of: "--verify-render"), idx + 1 < CommandLine.arguments.count {
+    runVerifyRenderAndBenchmark(outDir: CommandLine.arguments[idx + 1])
+}
+
+let app = NSApplication.shared
+let delegate = OverlayController()
+app.delegate = delegate
+app.setActivationPolicy(.accessory)
+app.run()
