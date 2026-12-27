@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title">
+  <title id="title">Obsidian Drive 79, classic 911 side silhouette</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#353c40"/>
+      <stop offset="1" stop-color="#14191d"/>
+    </linearGradient>
+  </defs>
+  <rect x="22" y="22" width="468" height="468" rx="104" fill="#242c30" stroke="#4d575c" stroke-width="2"/>
+  <!-- Original side-profile coupe silhouette. No manufacturer badge. -->
+  <g transform="translate(0 1)">
+    <path fill="#e4e9e6" d="M56 284 Q58 266 70 255 Q89 243 119 236 L156 230 Q180 202 211 190 Q246 182 270 193 Q310 208 345 235 L374 242 Q406 242 432 253 Q444 263 449 280 L452 294 Q443 302 419 302 L400 302 A36 36 0 0 0 329 302 L182 302 A36 36 0 0 0 111 302 L77 302 Q60 300 56 292 Z"/>
+    <path fill="#252d31" d="M175 229 Q195 205 219 197 Q232 194 245 194 L249 230 Z"/>
+    <path fill="#252d31" d="M254 195 Q286 200 309 216 L330 231 L258 230 Z"/>
+    <path d="M65 278 L86 274 M426 270 L443 274" stroke="#282e32" stroke-width="5" stroke-linecap="round"/>
+    <path d="M191 249 L316 249" stroke="#aab7b0" stroke-width="3" stroke-linecap="round" opacity=".85"/>
+    <g fill="#bfcac5" stroke="#20282b" stroke-width="7">
+      <circle cx="147" cy="302" r="29"/>
+      <circle cx="365" cy="302" r="29"/>
+    </g>
+    <g fill="#293031">
+      <circle cx="147" cy="302" r="12"/>
+      <circle cx="365" cy="302" r="12"/>
+    </g>
+  </g>
+</svg>

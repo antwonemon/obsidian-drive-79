@@ -1,0 +1,62 @@
+name: Publish v1.2.1
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/release-1.2.1.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: publish-v1-2-1
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: macos-15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build app-only DMG
+        run: |
+          test "$(uname -m)" = arm64
+          bash scripts/build-dmg.sh
+      - name: Verify packaged app and volume contents
+        shell: bash
+        run: |
+          set -euo pipefail
+          mount_dir="$(mktemp -d)"
+          trap 'hdiutil detach "$mount_dir" >/dev/null 2>&1 || true; rmdir "$mount_dir" || true' EXIT
+          hdiutil attach "dist/ObsidianDrive79-v1.2.1.dmg" -readonly -nobrowse -mountpoint "$mount_dir"
+          test "$(find "$mount_dir" -mindepth 1 -maxdepth 1 ! -name '.*' | wc -l | tr -d ' ')" = 1
+          test -d "$mount_dir/Obsidian Drive 79.app"
+          test -f "$mount_dir/Obsidian Drive 79.app/Contents/Resources/ObsidianDrive.icns"
+          codesign --verify --deep --strict "$mount_dir/Obsidian Drive 79.app"
+      - name: Publish immutable versioned release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view v1.2.1 >/dev/null 2>&1; then
+            echo "Release already exists; refusing to replace published asset."
+            exit 0
+          fi
+          ASSET="dist/ObsidianDrive79-v1.2.1.dmg"
+          SHA="$(shasum -a 256 "$ASSET" | awk '{print $1}')"
+          cat > "$RUNNER_TEMP/release-notes.md" <<NOTES
+          ## What's new
+
+          - New original side-profile silhouette logo and matching macOS app icon.
+          - Clean DMG containing only Obsidian Drive 79.app.
+          - All car and seasonal weather features from v1.2.0 are unchanged.
+
+          ## Install
+
+          Download the DMG below, open it, and drag the app to Applications using a separate Finder window. No Terminal or build tools required. Open the app and look for the 911 menu bar icon.
+
+          Requirements: macOS 13 or later on Apple silicon. The app is ad hoc signed and is not notarized; see the README for first-launch instructions.
+
+          SHA-256: $SHA
+          NOTES
+          gh release create v1.2.1 "$ASSET" --target "$GITHUB_SHA" --title "Obsidian Drive '79 v1.2.1" --notes-file "$RUNNER_TEMP/release-notes.md" --latest

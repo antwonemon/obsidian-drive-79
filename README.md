@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/media/logo.svg" width="144" alt="Obsidian Drive 79 side silhouette logo">
+
 # Obsidian Drive '79
 
 A little classic 911 for your Mac.

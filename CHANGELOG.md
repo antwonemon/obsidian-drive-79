@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.1 (Build 14) - Branding and minimal disk image
+
+- Added an original classic coupe silhouette as the repository logo and macOS app icon.
+- The DMG contains only the app bundle, with no installation text or Applications shortcut.
+- App behavior is unchanged from v1.2.0.
+
 ## 1.2.0 (Build 13) — Car-Driven Weather, Capped Buildup, Toggles & DMG Release Packaging
 - **Weather Follows the Car (NOT Cursor):** Removed all `NSEvent.mouseLocation` polling from `SeasonalEffectView` and `OverlayController`. Wind drift, slipstream wake, fog parting, sunbeam tilt, and headlight illumination now follow the **Porsche's direction and movement** cleanly.
 - **Capped Interactive Ground Buildup (`SeasonalEffectView.swift`):**

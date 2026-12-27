@@ -3,8 +3,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 APP_NAME="Obsidian Drive 79.app"
-VERSION="1.2.0"
-BUILD="13"
+VERSION="1.2.1"
+BUILD="14"
 
 NO_LAUNCH=0
 OUT_DIR=""
@@ -54,6 +54,7 @@ xcrun swiftc -O -whole-module-optimization \
 
 cp Resources/Shaders.metal "$RES/Shaders.metal"
 cp Resources/porsche911sc.od3d "$RES/porsche911sc.od3d"
+cp Resources/ObsidianDrive.icns "$RES/ObsidianDrive.icns"
 
 cat > "$STAGE/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -64,6 +65,7 @@ cat > "$STAGE/Contents/Info.plist" <<PLIST
   <key>CFBundleIdentifier</key><string>local.obsidian.drive79</string>
   <key>CFBundleName</key><string>Obsidian Drive 79</string>
   <key>CFBundleDisplayName</key><string>Obsidian Drive '79</string>
+  <key>CFBundleIconFile</key><string>ObsidianDrive.icns</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleVersion</key><string>${BUILD}</string>
   <key>CFBundleShortVersionString</key><string>${VERSION}</string>
