@@ -40,14 +40,20 @@ It is built natively for macOS and does not require Accessibility or Screen Reco
 
 That's it. You don't need Terminal, Xcode, Homebrew, an account, or the GitHub source code ZIP to install the app.
 
-### If macOS blocks the first launch
+### If macOS says “Obsidian Drive 79” Not Opened
 
-The app is ad hoc signed, but it is not Developer ID signed or notarized by Apple. Only override the warning if you've verified the download and trust the source.
+macOS Gatekeeper may display **“Apple could not verify ‘Obsidian Drive 79’ is free of malware”** because the app is ad hoc signed, but not yet signed with an Apple Developer ID or notarized by Apple. The warning means Apple has not verified this build; it is not proof that the app is unsafe.
 
-Try opening it, then go to **System Settings > Privacy & Security > Open Anyway** if macOS offers that option. On older macOS versions, Control-click the app in Finder and select **Open**.
+First copy the app from the DMG into **Applications**. If you have verified the official download and trust it, open **System Settings > Privacy & Security > Open Anyway**, or open Terminal and paste this single command:
+
+```bash
+xattr -dr com.apple.quarantine "/Applications/Obsidian Drive 79.app" && open "/Applications/Obsidian Drive 79.app"
+```
+
+This removes the quarantine flag only from Obsidian Drive '79 and opens it. It does not disable Gatekeeper system-wide. No administrator password is normally required. Do not run this command for a download you haven't verified or do not trust.
 
 <details>
-<summary>Advanced: verify the download or remove quarantine from this app</summary>
+<summary>Verify the official DMG checksum</summary>
 
 To verify the DMG, open Terminal and run:
 
@@ -60,14 +66,6 @@ The result should match:
 ```text
 254a7b6b42e2cde7b5c15c035d680f4714f595b01056bb9863d181da7791b6df
 ```
-
-If you trust the verified copy and still cannot launch it, you can remove quarantine from this specific app:
-
-```bash
-xattr -dr com.apple.quarantine "/Applications/Obsidian Drive 79.app"
-```
-
-This bypasses quarantine for the named app, not for your entire Mac. Do not use it for untrusted downloads.
 
 </details>
 
