@@ -8,9 +8,9 @@ A little classic 911 for your Mac.
 
 An original 1979 Porsche 911 SC cruises along the bottom of your active window or display, bringing interactive seasonal weather and a customizable retro car to your everyday desktop.
 
-[![Download for Mac (DMG)](https://img.shields.io/badge/Download%20for%20Mac-DMG-2f7262?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/antwonemon/obsidian-drive-79/releases/download/v1.2.0/ObsidianDrive79-v1.2.0.dmg)
+[![Download for Mac (DMG)](https://img.shields.io/badge/Download%20for%20Mac-DMG-2f7262?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/antwonemon/obsidian-drive-79/releases/download/v1.2.1/ObsidianDrive79-v1.2.1.dmg)
 
-**Free and open source · macOS 13+ · Apple silicon · 1.03 MB**
+**Free and open source · macOS 13+ · Apple silicon · 1.18 MB**
 
 [Install](#install) · [Getting started](#getting-started) · [Features](#everything-it-does) · [Performance](#performance-and-privacy) · [Changelog](CHANGELOG.md) · [Support](#support)
 
@@ -32,9 +32,9 @@ It is built natively for macOS and does not require Accessibility or Screen Reco
 
 **Requirements:** macOS 13 Ventura or later on an Apple silicon Mac (M-series). The current DMG is built for arm64; Intel Mac compatibility has not been verified.
 
-1. Click **[Download for Mac (.dmg)](https://github.com/antwonemon/obsidian-drive-79/releases/download/v1.2.0/ObsidianDrive79-v1.2.0.dmg)** above.
-2. Open `ObsidianDrive79-v1.2.0.dmg` from your Downloads folder.
-3. Drag **Obsidian Drive 79.app** onto the **Applications** shortcut in the disk image.
+1. Click **[Download for Mac (.dmg)](https://github.com/antwonemon/obsidian-drive-79/releases/download/v1.2.1/ObsidianDrive79-v1.2.1.dmg)** above.
+2. Open `ObsidianDrive79-v1.2.1.dmg` from your Downloads folder.
+3. Open **Applications** in a separate Finder window (Finder > Go > Applications, or Shift-Command-A). Drag **Obsidian Drive 79.app** from the disk image into Applications. The disk image contains only the app.
 4. Eject the disk image, then open the app from your Applications folder.
 5. Look for the **911** icon in the menu bar at the top of your screen.
 
@@ -52,13 +52,13 @@ Try opening it, then go to **System Settings > Privacy & Security > Open Anyway*
 To verify the DMG, open Terminal and run:
 
 ```bash
-shasum -a 256 ~/Downloads/ObsidianDrive79-v1.2.0.dmg
+shasum -a 256 ~/Downloads/ObsidianDrive79-v1.2.1.dmg
 ```
 
 The result should match:
 
 ```text
-8de15f35473a2f1326528e8324419185196940a2de43a5a68b8d77821bb0c63e
+254a7b6b42e2cde7b5c15c035d680f4714f595b01056bb9863d181da7791b6df
 ```
 
 If you trust the verified copy and still cannot launch it, you can remove quarantine from this specific app:
@@ -160,7 +160,7 @@ Development measurements suggest a roughly 3.4 ms sprite bake and estimated upda
 - **I can't find the app.** Open Applications and launch Obsidian Drive 79. It is a menu bar app, so look for the 911 icon rather than a Dock icon.
 - **I can't see the car.** Make sure Show Porsche is enabled and the app is not paused. Try Active Display mode and check Car Size and Vertical Position.
 - **I can't see the weather.** Make sure Show Weather is enabled and the season is not Off. Check Intensity and Weather Area in Settings.
-- **I downloaded a ZIP instead of a DMG.** The ZIP and tar.gz shown in GitHub Releases are source archives. Use the [DMG download](https://github.com/antwonemon/obsidian-drive-79/releases/download/v1.2.0/ObsidianDrive79-v1.2.0.dmg) to install the app.
+- **I downloaded a ZIP instead of a DMG.** The ZIP and tar.gz shown in GitHub Releases are source archives. Use the [DMG download](https://github.com/antwonemon/obsidian-drive-79/releases/download/v1.2.1/ObsidianDrive79-v1.2.1.dmg) to install the app.
 - **How do I update?** Quit the app, download the new release DMG, and drag the new app into Applications. Choose Replace when prompted.
 - **How do I uninstall?** Disable Launch at Login if enabled, quit the app from the 911 menu, and move Obsidian Drive 79.app from Applications to the Trash.
 

@@ -1,6 +1,6 @@
 cask "obsidian-drive-79" do
-  version "1.2.0"
-  sha256 "8de15f35473a2f1326528e8324419185196940a2de43a5a68b8d77821bb0c63e"
+  version "1.2.1"
+  sha256 "254a7b6b42e2cde7b5c15c035d680f4714f595b01056bb9863d181da7791b6df"
 
   url "https://github.com/antwonemon/obsidian-drive-79/releases/download/v#{version}/ObsidianDrive79-v#{version}.dmg"
   name "Obsidian Drive '79"
