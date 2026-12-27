@@ -1,11 +1,9 @@
 # AGENTS.md — Obsidian Drive '79 Persistent Project Memory
 
 ## Project Location & Identity
-- Source repo: `~/Downloads/ObsidianDrive79-v2` (git-tracked, `main` branch)
+- Source repo: `antwonemon/obsidian-drive-79` (`main` branch)
 - Default install path: `/Applications/Obsidian Drive 79.app` (fallback `~/Applications`); compiled release artifacts in `dist/` (gitignored)
 - Bundle ID: `local.obsidian.drive79` (`LSUIElement=true`, accessory agent, no Dock icon)
-- Baseline backup: git commit `85f1010` (`~/Downloads/ObsidianDrive79-backup-v0.2.0/` removed during user Downloads cleanup)
-- Note: When this overhaul began, v0.2.0 `Obsidian Drive 79.app` was running and disappeared from `~/Applications` before backup copy completed; v0.2.0 source files were fully preserved in both git commit `85f1010` and `~/Downloads/ObsidianDrive79-backup-v0.2.0/`.
 
 ## Current State (v1.2.0, Build 13)
 - **Headlight Beams & Dashed Road:** Cached feathered headlight cone + road glow pool (zero hard edge; brightness, beam length `0.4–2.5×`, Kelvin `3000–6500 K`; completely hidden when off) and **7 zero-mask reusable dashed white road `CALayer`s** locked to world coordinates with smooth ahead/behind fade + opacity slider.

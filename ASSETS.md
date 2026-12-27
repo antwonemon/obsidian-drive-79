@@ -3,7 +3,7 @@
 ## 1979 Porsche 911 SC Coupé 3D Model
 - **Origin:** 100% original procedural 3D geometry authored in Blender 5.3.1 via [`blender/build_porsche_911_sc.py`](blender/build_porsche_911_sc.py).
 - **Third-Party Meshes Incorporated:** None. No commercial game rips, no scraped models, no unverified downloads.
-- **License:** Original work created for this local project (user retains full rights).
+- **License:** Original project-created geometry, distributed under the repository license. Third-party brand names and marks are not licensed.
 - **Dimensional Basis:** Published Porsche 911 SC (G-series, 1979) factory specifications:
   - Wheelbase: `2,268 mm` (`2.268 m`)
   - Overall length: `4,291 mm` (built mesh: `4.336 m` incl. bumperettes/license plate)

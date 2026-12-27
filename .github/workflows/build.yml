@@ -1,0 +1,16 @@
+name: macOS build
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile app without installing
+        run: bash install.command --no-launch --out-dir "$RUNNER_TEMP/obsidian-drive"
+      - name: Verify app bundle
+        run: codesign --verify --deep --strict "$RUNNER_TEMP/obsidian-drive/Obsidian Drive 79.app"
