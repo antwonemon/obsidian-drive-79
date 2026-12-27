@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1 (Build 11) — Cached Headlight Beams & Visible Dashed White Road Markings
+- **Headlight Beams (`SpriteOverlayView.swift`, `Renderer.swift`):** Added pre-rendered cached soft feathered headlight cone beam + subtle road illumination pool originating from the exact projected H4 headlight position (`headlightRightNorm` / `headlightLeftNorm`). Follows car direction, pitch, flip, and hop; customizable **Brightness**, **Beam Length (`0.4–2.5×`)**, and **Color Temperature (`3000–6500 K`)**; completely hidden when headlights are off.
+- **Fixed Road Markings:** Replaced the faint masked solid line (which sat behind the shadow layer and triggered CoreAnimation offscreen mask allocations) with **7 reusable zero-mask rounded white dash `CALayer`s** locked to world coordinates so dashes smoothly scroll past in sync with driving speed, fading in ahead and out behind the car. Added **Road Line Opacity (`10–100%`)** slider alongside visibility toggle.
+- **Zero-Leak Performance Verified (`top` on M3 Pro, 60 FPS active):** Removing `CALayer.mask` eliminated the brief offscreen IOSurface spike (`24%` / `50 MB+` → **`1.8–2.6%` CPU, `25 MB` flat RAM, `1.9–2.8` POWER**, `0.0039 ms/frame` update, `3.37 ms` one-shot Metal bake).
+
 ## 1.0.0 (Build 10) — Final Ultra-Lightweight Hybrid Sprite Edition
 - **Profiled baseline (v0.4.0 w/ user's saved `v5` settings):** **`22.3%` CPU**, **`211 MB` RAM**, **`22.3` POWER impact** (caused by live 60 Hz 3D Metal rendering with `2048×2048` shadow map, `1.33×` render scale, MSAA 4×, bloom, motion blur, and per-frame `panel.setFrameOrigin()` WindowServer IPC).
 - **Hybrid Cached Sprite Architecture (`PorscheSpriteBaker` + `SpriteOverlayView`):**

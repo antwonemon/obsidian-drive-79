@@ -7,9 +7,9 @@
 - Baseline backup: `~/Downloads/ObsidianDrive79-backup-v0.2.0/` (git tag/commit `85f1010`)
 - Note: When this overhaul began, v0.2.0 `Obsidian Drive 79.app` was running and disappeared from `~/Applications` before backup copy completed; v0.2.0 source files were fully preserved in both git commit `85f1010` and `~/Downloads/ObsidianDrive79-backup-v0.2.0/`.
 
-## Current State (v1.0.0 Final, Build 10)
-- **Hybrid Sprite Architecture:** `PorscheSpriteBaker` (`Sources/Renderer.swift`) bakes 4× supersampled Metal PBR sprites once (`2.89 ms`) with **full mipmapped + 8× anisotropic `PORSCHE` decal** (zero flickering at `24 pt`!), then immediately releases temp GPU targets. `SpriteOverlayView` (`Sources/SpriteOverlayView.swift`) animates cached `CALayer`s inside a **stationary bottom-strip `NSPanel`** (zero per-frame `setFrameOrigin` IPC, zero Metal draws while cruising).
-- **Measured Footprint (M3 Pro, 60 FPS active):** **`~1.5–2.0%` CPU** (down from `22.3%`), **`24–25 MB` RAM** (down from `211 MB`), **`~1.5–2.0` POWER** (down from `22.3`). Drops to `30 FPS` in Low Power Mode and `0 FPS` when paused/display asleep/screen locked.
+## Current State (v1.0.1 Final, Build 11)
+- **Headlight Beams & Dashed Road:** Cached feathered headlight cone + road glow pool (zero hard edge; brightness, beam length `0.4–2.5×`, Kelvin `3000–6500 K`; completely hidden when off) and **7 zero-mask reusable dashed white road `CALayer`s** locked to world coordinates with smooth ahead/behind fade + opacity slider.
+- **Measured Footprint (M3 Pro, 60 FPS active):** **`1.8–2.6%` CPU** (down from `22.3%`), **`25 MB` flat RAM** (zero leak, down from `211 MB`), **`1.9–2.8` POWER** (down from `22.3`). Drops to `30 FPS` in Low Power Mode and `0 FPS` when paused/display asleep/screen locked.
 - **Preserved Defaults:** User's `v5` visual baseline (`Oak Green Metallic 265`, `24 pt`, `5.4 pt` offset, `109 pt/s`, dark tint `1.0`, shadow `0.86`, road line ON). Migrates automatically from `settings.v5`.
 - **Checkpoints:** `v0.4.0-checkpoint`, `v0.3.1-checkpoint`, `v0.3.0-checkpoint`, v0.2.0 (`85f1010`).
 ## Architecture Decision

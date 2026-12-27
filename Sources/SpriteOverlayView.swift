@@ -2,16 +2,24 @@ import AppKit
 import QuartzCore
 
 /// Ultra-lightweight hybrid WindowServer CALayer compositor!
-/// Uses cached 4x-supersampled Metal-baked sprites (mipmapped decal -> ZERO flickering at 24 pt!)
-/// combined with crisp vector rotating wheels (Rim Style + Rim Color + Brake Caliper Color),
-/// minimal fading white road line, soft grounded hop shadow, brake glow, and faint exhaust puffs.
-/// Steady-state GPU shader overhead = **0.0%**. CPU overhead = **< 1%**.
+/// Features:
+///  - Cached 4x-supersampled Metal-baked sprites (mipmapped decal -> ZERO flickering at 24 pt!)
+///  - Crisp cached rotating wheels (Rim Style + Rim Color + Brake Caliper Color)
+///  - Soft cached Headlight Beam cone + subtle illuminated road pool (color temp + brightness + length!)
+///  - Fixed, razor-sharp, dashed white road markings with smooth fade mask & speed-locked scrolling!
+///  - Grounded hop shadow, dynamic brake glow, and faint rear exhaust puffs.
+/// Steady-state GPU shader overhead = **0.0%**. CPU overhead = **~2%**.
 final class SpriteOverlayView: NSView {
     let rig: VehicleRig
     let settings: GraphicsSettings
     private(set) var sprites: CachedCarSprites?
 
-    private let roadLayer = CAGradientLayer()
+    // Zero-mask, zero-allocation crisp rounded dashed road markings (individual CALayers with smooth fade!)
+    private let dashLayers: [CALayer] = (0..<7).map { _ in CALayer() }
+    private var dashPeriodPt: CGFloat = 18.0
+
+    private let beamLayer = CALayer()
+    private let beamRoadGlowLayer = CALayer()
     private let shadowLayer = CALayer()
     private let carContainer = CALayer()
     private let carBodyLayer = CALayer()
@@ -21,7 +29,7 @@ final class SpriteOverlayView: NSView {
     private let exhaustLayers: [CALayer] = (0..<3).map { _ in CALayer() }
 
     private var lastBakedWheelKey = ""
-    private var lastDirection: Float = 1.0
+    private var lastBakedBeamKey = ""
     var carPosX: CGFloat = 120
 
     override var isOpaque: Bool { false }
@@ -36,33 +44,38 @@ final class SpriteOverlayView: NSView {
         root.isOpaque = false
         root.backgroundColor = NSColor.clear.cgColor
 
-        // 1. Minimal translucent fading white road line (pure GPU gradient layer, zero CPU redraw!)
-        roadLayer.startPoint = CGPoint(x: 0, y: 0.5)
-        roadLayer.endPoint = CGPoint(x: 1, y: 0.5)
-        roadLayer.locations = [0.0, 0.28, 0.56, 0.80, 1.0]
-        roadLayer.colors = [
-            NSColor(white: 1.0, alpha: 0.0).cgColor,
-            NSColor(white: 1.0, alpha: 0.42).cgColor,
-            NSColor(white: 1.0, alpha: 0.72).cgColor,
-            NSColor(white: 1.0, alpha: 0.36).cgColor,
-            NSColor(white: 1.0, alpha: 0.0).cgColor,
-        ]
-        root.addSublayer(roadLayer)
-
-        // 2. Soft grounded cached Metal shadow layer
+        // 1. Soft cached grounded Metal shadow (underneath road dashes edge, never swallows markings!)
         shadowLayer.contentsGravity = .resizeAspect
         shadowLayer.minificationFilter = .trilinear
         shadowLayer.magnificationFilter = .linear
         root.addSublayer(shadowLayer)
 
-        // 3. Subtle rounded exhaust puff layers
+        // 2. Zero-mask rounded white road dashes (pure GPU transform + alpha, ZERO offscreen allocations!)
+        for dl in dashLayers {
+            dl.backgroundColor = NSColor(srgbRed: 0.98, green: 0.99, blue: 1.0, alpha: 1.0).cgColor
+            dl.opacity = 0
+            root.addSublayer(dl)
+        }
+
+        // 3. Soft Cached Headlight Road Glow Pool + Forward Light Cone Beam
+        beamRoadGlowLayer.contentsGravity = .resize
+        beamRoadGlowLayer.minificationFilter = .linear
+        beamRoadGlowLayer.magnificationFilter = .linear
+        root.addSublayer(beamRoadGlowLayer)
+
+        beamLayer.contentsGravity = .resize
+        beamLayer.minificationFilter = .linear
+        beamLayer.magnificationFilter = .linear
+        root.addSublayer(beamLayer)
+
+        // 4. Subtle rounded exhaust puff layers
         for l in exhaustLayers {
             l.backgroundColor = NSColor(srgbRed: 0.86, green: 0.90, blue: 0.96, alpha: 1.0).cgColor
             l.opacity = 0
             root.addSublayer(l)
         }
 
-        // 4. Car container (carries squash/stretch, bounce, hop & flip transforms!)
+        // 5. Car container (carries squash/stretch, bounce, hop & flip transforms!)
         carContainer.isOpaque = false
         root.addSublayer(carContainer)
 
@@ -95,7 +108,8 @@ final class SpriteOverlayView: NSView {
 
     func updateBackingScale() {
         let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0
-        for l in [layer, roadLayer, shadowLayer, carContainer, carBodyLayer, frontWheelLayer, rearWheelLayer, brakeGlowLayer] + exhaustLayers {
+        for l in [layer, shadowLayer, beamRoadGlowLayer, beamLayer, carContainer, carBodyLayer,
+                  frontWheelLayer, rearWheelLayer, brakeGlowLayer] + exhaustLayers + dashLayers {
             l?.contentsScale = scale
         }
     }
@@ -103,6 +117,7 @@ final class SpriteOverlayView: NSView {
     func setSprites(_ newSprites: CachedCarSprites) {
         self.sprites = newSprites
         rebuildWheelSpriteIfNeeded()
+        rebuildBeamSpriteIfNeeded()
         layoutStaticMetrics()
         updateFrame()
     }
@@ -116,6 +131,16 @@ final class SpriteOverlayView: NSView {
         rearWheelLayer.contents = img
     }
 
+    private func rebuildBeamSpriteIfNeeded() {
+        let tempBucket = Int((settings.headlightTempK / 50.0).rounded())
+        let key = "\(tempBucket)"
+        guard key != lastBakedBeamKey else { return }
+        lastBakedBeamKey = key
+        let rgb = settings.headlightColorRGB()
+        beamLayer.contents = makeHeadlightBeamCGImage(rgb: rgb)
+        beamRoadGlowLayer.contents = makeRoadGlowCGImage(rgb: rgb)
+    }
+
     private func layoutStaticMetrics() {
         guard let sp = sprites else { return }
         let facingRight = cos(rig.carYaw) >= 0
@@ -123,47 +148,68 @@ final class SpriteOverlayView: NSView {
         shadowLayer.contents = facingRight ? sp.shadowRight : sp.shadowLeft
     }
 
-    /// Ultra-fast transform-only frame update (0.0% GPU shaders, ~0.05 ms CPU!)
+    /// Ultra-fast transform-only frame update (0.0% GPU shaders, ~0.002 ms CPU!)
     func updateFrame() {
         guard let sp = sprites else { return }
+        rebuildBeamSpriteIfNeeded()
+
         CATransaction.begin()
         CATransaction.setDisableActions(true)
 
         let carLenPt = CGFloat(max(20, settings.vehicleSize))
-        // Keep cached sprite nicely sized (baked width spans ~2x car length so car + wheels fit generously)
         let spriteW = carLenPt * 1.48
         let spriteH = spriteW * 0.5
-        // Keep road, shadow, car, and exhaust centered around carPosX (zero window-move IPC!)
         let cx = carPosX
         let groundY = CGFloat(10.0)
 
-        // 1. Minimal Fading White Road Line
-        roadLayer.isHidden = !settings.roadLineEnabled
-        if settings.roadLineEnabled {
-            let lineLen = carLenPt * 2.25
-            let thick = max(1.4, min(2.4, carLenPt * 0.052))
-            let dir = rig.patrolDirection >= 0 ? 1.0 : -1.0
-            let shiftX = CGFloat(-dir) * (carLenPt * 0.14)
-            roadLayer.frame = CGRect(x: cx - lineLen * 0.5 + shiftX, y: groundY - thick * 0.5, width: lineLen, height: thick)
-            roadLayer.cornerRadius = thick * 0.5
-            if rig.patrolDirection != lastDirection {
-                lastDirection = rig.patrolDirection
-                roadLayer.locations = dir > 0 ? [0.0, 0.28, 0.56, 0.80, 1.0] : [0.0, 0.20, 0.44, 0.72, 1.0]
-            }
-        }
-
-        // 2. Car facing & midair horizontal flip
         let cosYaw = CGFloat(cos(rig.carYaw))
         let facingRight = cosYaw >= 0
+        let dirSign: CGFloat = facingRight ? 1.0 : -1.0
+        let flipWidth = max(0.14, abs(cosYaw))
+        let hopPt = CGFloat(max(0, rig.hopHeight)) * (carLenPt * 0.28)
+        let suspPt = CGFloat(rig.suspensionBob) * (carLenPt * 0.35)
+
+        // 1. Crisp Dashed White Road Markings (zero-mask, zero-allocation, world-locked scrolling!)
+        let showRoad = settings.roadLineEnabled && settings.roadLineOpacity > 0.01
+        if showRoad {
+            dashPeriodPt = max(12.0, carLenPt * 0.56)
+            let dashW = dashPeriodPt * 0.52
+            let thick = max(1.8, min(3.2, carLenPt * 0.062))
+            let lineY = groundY - max(1.2, thick * 0.55)
+            let halfSpan = max(46.0, carLenPt * 1.65)
+            let leadShift = -dirSign * (carLenPt * 0.08)
+            let centerRoadX = cx + leadShift
+
+            // World-locked phase so dashes stay planted on the desktop as the car drives over them!
+            let baseCell = floor((rig.patrolX - halfSpan) / dashPeriodPt)
+            for (i, dl) in dashLayers.enumerated() {
+                let worldDashX = (baseCell + CGFloat(i)) * dashPeriodPt
+                let localX = cx + (worldDashX - rig.patrolX)
+                let distNorm = abs(localX - centerRoadX) / halfSpan
+                if distNorm >= 1.0 {
+                    dl.isHidden = true
+                } else {
+                    // Smooth bell fade ahead & behind car!
+                    let fade = pow(max(0.0, 1.0 - distNorm * distNorm), 1.45)
+                    dl.isHidden = false
+                    dl.bounds = CGRect(x: 0, y: 0, width: dashW, height: thick)
+                    dl.cornerRadius = thick * 0.5
+                    dl.position = CGPoint(x: localX, y: lineY)
+                    dl.opacity = Float(fade * CGFloat(settings.roadLineOpacity))
+                }
+            }
+        } else {
+            for dl in dashLayers { dl.isHidden = true }
+        }
+
+        // 2. Car facing & sprite swap
         let desiredBody = facingRight ? sp.bodyRight : sp.bodyLeft
         if carBodyLayer.contents as AnyObject? !== desiredBody {
             carBodyLayer.contents = desiredBody
             shadowLayer.contents = facingRight ? sp.shadowRight : sp.shadowLeft
         }
-        let flipWidth = max(0.14, abs(cosYaw))
 
-        // 3. Soft Grounded Shadow (shrinks & softens gracefully on hop!)
-        let hopPt = CGFloat(max(0, rig.hopHeight)) * (carLenPt * 0.28)
+        // 3. Soft Grounded Shadow
         let hopFade = Float(1.0 / (1.0 + hopPt / max(12.0, carLenPt * 0.45)))
         let sScale = 1.0 - min(0.28, hopPt / max(36.0, carLenPt * 1.4))
         shadowLayer.bounds = CGRect(x: 0, y: 0, width: spriteW, height: spriteH)
@@ -171,25 +217,58 @@ final class SpriteOverlayView: NSView {
         shadowLayer.setAffineTransform(CGAffineTransform(scaleX: flipWidth * sScale, y: sScale))
         shadowLayer.opacity = hopFade * max(0.15, settings.shadowIntensity)
 
-        // 4. Car Container Transform (hop, suspension bob, squash & stretch, pitch, flip!)
-        let suspPt = CGFloat(rig.suspensionBob) * (carLenPt * 0.35)
+        // 4. Headlight Beams & Soft Road Illumination Pool (COMPLETELY hidden when headlightsOff!)
+        let showBeam = settings.headlightsOn && settings.headlightBrightness > 0.02
+        beamLayer.isHidden = !showBeam
+        beamRoadGlowLayer.isHidden = !showBeam
+        if showBeam {
+            let hlNorm = facingRight ? sp.headlightRightNorm : sp.headlightLeftNorm
+            // Headlight world coordinate inside view
+            let hlLocalX = (hlNorm.x - 0.5) * spriteW * flipWidth * CGFloat(rig.stretchXZ)
+            let hlLocalY = (hlNorm.y - sp.groundYNorm) * spriteH * CGFloat(rig.squashY)
+            let hlX = cx + hlLocalX
+            let hlY = groundY + hlLocalY + hopPt + suspPt
+
+            let beamLen = max(24.0, carLenPt * CGFloat(settings.headlightBeamLength))
+            let beamH = max(12.0, carLenPt * 0.62)
+            // Keep beam anchored cleanly at headlight tip and pointing forward!
+            beamLayer.anchorPoint = CGPoint(x: 0.0, y: 0.5)
+            beamLayer.bounds = CGRect(x: 0, y: 0, width: beamLen, height: beamH)
+            beamLayer.position = CGPoint(x: hlX, y: hlY)
+            // Slight downward tilt toward road + gentle flip foreshortening
+            var bx = CGAffineTransform.identity
+            bx = bx.scaledBy(x: dirSign * max(0.25, flipWidth), y: 1.0)
+            bx = bx.rotated(by: -0.075 + CGFloat(rig.bodyPitch) * dirSign * 0.5)
+            beamLayer.setAffineTransform(bx)
+            beamLayer.opacity = Float(min(0.82, max(0.0, settings.headlightBrightness * 0.52)))
+
+            // Subtle soft pool of headlight illumination along the road ahead!
+            let poolW = beamLen * 0.92
+            let poolH = max(5.0, carLenPt * 0.24)
+            beamRoadGlowLayer.anchorPoint = CGPoint(x: 0.0, y: 0.5)
+            beamRoadGlowLayer.bounds = CGRect(x: 0, y: 0, width: poolW, height: poolH)
+            beamRoadGlowLayer.position = CGPoint(x: hlX, y: groundY - 0.5)
+            beamRoadGlowLayer.setAffineTransform(CGAffineTransform(scaleX: dirSign * max(0.25, flipWidth), y: 1.0))
+            beamRoadGlowLayer.opacity = Float(min(0.55, max(0.0, settings.headlightBrightness * 0.34)) * hopFade)
+        }
+
+        // 5. Car Container Transform (hop, suspension bob, squash & stretch, pitch, flip!)
         carContainer.bounds = CGRect(x: 0, y: 0, width: spriteW, height: spriteH)
         carContainer.position = CGPoint(x: cx, y: groundY + spriteH * (0.5 - sp.groundYNorm) + hopPt + suspPt)
         var xform = CGAffineTransform.identity
-        let pitch = CGFloat(rig.bodyPitch) * (facingRight ? 1.0 : -1.0) * 0.80
+        let pitch = CGFloat(rig.bodyPitch) * dirSign * 0.80
         xform = xform.rotated(by: pitch)
         xform = xform.scaledBy(x: flipWidth * CGFloat(rig.stretchXZ), y: CGFloat(rig.squashY))
         carContainer.setAffineTransform(xform)
-
         carBodyLayer.frame = carContainer.bounds
 
-        // 5. Crisp Rotating Wheel Overlays (exact hub positions, zero flicker!)
+        // 6. Crisp Rotating Wheel Overlays
         let wR = max(3.5, sp.wheelRadiusNorm * spriteW)
         let wD = wR * 2.0
         let fx = (facingRight ? sp.wheelFrontXNorm : (1.0 - sp.wheelFrontXNorm)) * spriteW
         let rx = (facingRight ? sp.wheelRearXNorm : (1.0 - sp.wheelRearXNorm)) * spriteW
         let wy = sp.wheelYNorm * spriteH
-        let spinAngle = CGFloat(rig.wheelSpin) * (facingRight ? 1.0 : -1.0)
+        let spinAngle = CGFloat(rig.wheelSpin) * dirSign
 
         frontWheelLayer.bounds = CGRect(x: 0, y: 0, width: wD, height: wD)
         frontWheelLayer.position = CGPoint(x: fx, y: wy)
@@ -199,7 +278,7 @@ final class SpriteOverlayView: NSView {
         rearWheelLayer.position = CGPoint(x: rx, y: wy)
         rearWheelLayer.setAffineTransform(CGAffineTransform(rotationAngle: spinAngle))
 
-        // 6. Dynamic Brake Light Glow
+        // 7. Dynamic Brake Light Glow
         let bPt = facingRight ? sp.brakeRightNorm : sp.brakeLeftNorm
         let glowSize = max(5.0, carLenPt * 0.22)
         brakeGlowLayer.bounds = CGRect(x: 0, y: 0, width: glowSize, height: glowSize * 0.7)
@@ -207,8 +286,7 @@ final class SpriteOverlayView: NSView {
         brakeGlowLayer.position = CGPoint(x: bPt.x * spriteW, y: bPt.y * spriteH)
         brakeGlowLayer.opacity = rig.brakingAmount * 0.65
 
-        // 7. Subtle Rear Exhaust Vapor Puffs (always behind tailpipe!)
-        let dirSign: CGFloat = facingRight ? 1.0 : -1.0
+        // 8. Subtle Rear Exhaust Vapor Puffs (always behind tailpipe!)
         let t = CGFloat(rig.simTime)
         let speedRatio = CGFloat(min(1.4, max(0.35, abs(rig.currentSpeed) / 90.0)))
         for (i, l) in exhaustLayers.enumerated() {
@@ -225,6 +303,72 @@ final class SpriteOverlayView: NSView {
         CATransaction.commit()
     }
 
+    // MARK: - Cached Headlight Cone Beam Image (soft longitudinal + vertical feathering!)
+    private func makeHeadlightBeamCGImage(rgb: SIMD3<Float>) -> CGImage {
+        let w = 256, h = 96
+        let cs = CGColorSpace(name: CGColorSpace.sRGB)!
+        let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                            space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.clear(CGRect(x: 0, y: 0, width: w, height: h))
+
+        let r = CGFloat(rgb.x), g = CGFloat(rgb.y), b = CGFloat(rgb.z)
+        // Soft pixel-smooth cone with rounded feathered edges (zero hard triangle borders!)
+        var buf = [UInt8](repeating: 0, count: w * h * 4)
+        for py in 0..<h {
+            let v = (CGFloat(py) + 0.5) / CGFloat(h) * 2.0 - 1.0 // -1..+1
+            for px in 0..<w {
+                let u = (CGFloat(px) + 0.5) / CGFloat(w) // 0 (lamp) .. 1 (far tip)
+                // Cone widens gently forward from narrow H4 lens to soft wide beam
+                let halfCone = 0.16 + u * 0.78
+                let normV = abs(v) / halfCone
+                let vMask = normV >= 1.0 ? 0.0 : pow(1.0 - normV * normV, 2.0)
+                // Smooth bright source near lamp fading gradually to 0 at far end
+                let uFade = pow(1.0 - u, 1.85) * min(1.0, u / 0.04 + 0.45)
+                let a = max(0.0, min(1.0, vMask * uFade * 0.92))
+                let idx = (py * w + px) * 4
+                buf[idx + 0] = UInt8(min(255, r * a * 255.0))
+                buf[idx + 1] = UInt8(min(255, g * a * 255.0))
+                buf[idx + 2] = UInt8(min(255, b * a * 255.0))
+                buf[idx + 3] = UInt8(min(255, a * 255.0))
+            }
+        }
+        buf.withUnsafeBytes { ptr in
+            if let dst = ctx.data { memcpy(dst, ptr.baseAddress!, buf.count) }
+        }
+        return ctx.makeImage()!
+    }
+
+    // MARK: - Cached Soft Road Illumination Pool Image
+    private func makeRoadGlowCGImage(rgb: SIMD3<Float>) -> CGImage {
+        let w = 256, h = 48
+        let cs = CGColorSpace(name: CGColorSpace.sRGB)!
+        let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                            space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        let r = CGFloat(rgb.x), g = CGFloat(rgb.y), b = CGFloat(rgb.z)
+        var buf = [UInt8](repeating: 0, count: w * h * 4)
+        for py in 0..<h {
+            let v = (CGFloat(py) + 0.5) / CGFloat(h) * 2.0 - 1.0
+            let vMask = max(0.0, pow(1.0 - v * v, 1.8))
+            for px in 0..<w {
+                let u = (CGFloat(px) + 0.5) / CGFloat(w)
+                // Smooth ease-in from 0 near headlight (ZERO vertical edge!) + gentle forward fade
+                let tIn = max(0.0, min(1.0, u / 0.18))
+                let easeIn = tIn * tIn * (3.0 - 2.0 * tIn)
+                let uFade = pow(1.0 - u, 1.75) * easeIn
+                let a = max(0.0, min(1.0, vMask * uFade * 0.85))
+                let idx = (py * w + px) * 4
+                buf[idx + 0] = UInt8(min(255, r * a * 255.0))
+                buf[idx + 1] = UInt8(min(255, g * a * 255.0))
+                buf[idx + 2] = UInt8(min(255, b * a * 255.0))
+                buf[idx + 3] = UInt8(min(255, a * 255.0))
+            }
+        }
+        buf.withUnsafeBytes { ptr in
+            if let dst = ctx.data { memcpy(dst, ptr.baseAddress!, buf.count) }
+        }
+        return ctx.makeImage()!
+    }
+
     // MARK: - Crisp High-Res Supersampled Wheel Sprite (Rim Style + Rim Color + Caliper!)
     private func makeCrispWheelCGImage(style: RimStyle, rim: RimColor, caliper: CaliperColor) -> CGImage {
         let size = 128
@@ -239,21 +383,17 @@ final class SpriteOverlayView: NSView {
             CGColor(colorSpace: cs, components: [CGFloat(rgb.0), CGFloat(rgb.1), CGFloat(rgb.2), a])!
         }
 
-        // Outer matte charcoal tire
         ctx.setFillColor(col((0.08, 0.09, 0.105)))
         ctx.fillEllipse(in: CGRect(x: c - r, y: c - r, width: r * 2, height: r * 2))
 
-        // Rim outer machined lip
         let rimR = r * 0.64
         ctx.setFillColor(col(rim.rgb))
         ctx.fillEllipse(in: CGRect(x: c - rimR, y: c - rimR, width: rimR * 2, height: rimR * 2))
 
-        // Recessed inner barrel
         let bowlR = rimR * 0.80
         ctx.setFillColor(col((0.05, 0.055, 0.065)))
         ctx.fillEllipse(in: CGRect(x: c - bowlR, y: c - bowlR, width: bowlR * 2, height: bowlR * 2))
 
-        // Visible brake rotor + custom Brake Caliper Color!
         let discR = bowlR * 0.72
         ctx.setFillColor(col((0.46, 0.48, 0.51)))
         ctx.fillEllipse(in: CGRect(x: c - discR, y: c - discR, width: discR * 2, height: discR * 2))
@@ -266,39 +406,31 @@ final class SpriteOverlayView: NSView {
         ctx.fillPath()
         ctx.restoreGState()
 
-        // Spokes matching selected Rim Style!
         ctx.saveGState()
         ctx.translateBy(x: c, y: c)
         ctx.setFillColor(col(rim.rgb))
         switch style {
         case .fuchs:
             for i in 0..<5 {
-                ctx.saveGState()
-                ctx.rotate(by: CGFloat(i) * (2 * .pi / 5))
-                let p = CGPath(roundedRect: CGRect(x: -9, y: 8, width: 18, height: bowlR - 9), cornerWidth: 7, cornerHeight: 7, transform: nil)
-                ctx.addPath(p); ctx.fillPath()
-                ctx.restoreGState()
+                ctx.saveGState(); ctx.rotate(by: CGFloat(i) * (2 * .pi / 5))
+                ctx.addPath(CGPath(roundedRect: CGRect(x: -9, y: 8, width: 18, height: bowlR - 9), cornerWidth: 7, cornerHeight: 7, transform: nil))
+                ctx.fillPath(); ctx.restoreGState()
             }
         case .cup:
             for i in 0..<5 {
-                ctx.saveGState()
-                ctx.rotate(by: CGFloat(i) * (2 * .pi / 5))
-                let p = CGPath(roundedRect: CGRect(x: -13, y: 8, width: 26, height: bowlR - 8), cornerWidth: 10, cornerHeight: 10, transform: nil)
-                ctx.addPath(p); ctx.fillPath()
-                ctx.restoreGState()
+                ctx.saveGState(); ctx.rotate(by: CGFloat(i) * (2 * .pi / 5))
+                ctx.addPath(CGPath(roundedRect: CGRect(x: -13, y: 8, width: 26, height: bowlR - 8), cornerWidth: 10, cornerHeight: 10, transform: nil))
+                ctx.fillPath(); ctx.restoreGState()
             }
         case .deepDish:
             for i in 0..<10 {
-                ctx.saveGState()
-                ctx.rotate(by: CGFloat(i) * (2 * .pi / 10))
-                let p = CGPath(roundedRect: CGRect(x: -4.2, y: 8, width: 8.4, height: bowlR - 7), cornerWidth: 3.5, cornerHeight: 3.5, transform: nil)
-                ctx.addPath(p); ctx.fillPath()
-                ctx.restoreGState()
+                ctx.saveGState(); ctx.rotate(by: CGFloat(i) * (2 * .pi / 10))
+                ctx.addPath(CGPath(roundedRect: CGRect(x: -4.2, y: 8, width: 8.4, height: bowlR - 7), cornerWidth: 3.5, cornerHeight: 3.5, transform: nil))
+                ctx.fillPath(); ctx.restoreGState()
             }
         }
         ctx.restoreGState()
 
-        // Center cap + gold Porsche crest dot
         ctx.setFillColor(col((0.06, 0.065, 0.075)))
         ctx.fillEllipse(in: CGRect(x: c - 10, y: c - 10, width: 20, height: 20))
         ctx.setFillColor(col((0.84, 0.65, 0.24)))

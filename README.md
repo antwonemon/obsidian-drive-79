@@ -1,15 +1,15 @@
-# Obsidian Drive '79 (v1.0.0)
+# Obsidian Drive '79 (v1.0.1)
 
-Lightweight, customizable native macOS desktop companion featuring a miniature **1979 Porsche 911 SC Coupé** driving smoothly along the bottom edge of your screen—designed to run all day with negligible CPU, memory, and battery impact.
+Lightweight, customizable native macOS desktop companion featuring a miniature **1979 Porsche 911 SC Coupé** driving smoothly along the bottom edge of your screen with soft **headlight beams** and **dashed white road markings**—designed to run all day with minimal battery impact.
 
 ## Performance (Measured on MacBook Pro M3 Pro)
 - **Before (v0.4.0 w/ live 3D `v5` prefs):** `22.3%` CPU | `211 MB` RAM | `22.3` POWER
-- **After (v1.0.0 Hybrid Sprite Engine):** **`~1.5–2.0%` CPU** | **`24–25 MB` RAM** | **`~1.5–2.0` POWER**
+- **After (v1.0.1 Hybrid Sprite Engine):** **`1.8–2.6%` CPU** | **`25 MB` flat RAM** | **`1.9–2.8` POWER**
 - Automatically drops to **30 FPS** in macOS Low Power Mode, and suspends to **`0%` CPU / GPU** when paused, display is asleep, system sleeps, or screen is locked.
 
 ## Customization (`911` menu bar icon → `Settings…`)
-- **Car Appearance:** Paint Color (8 Porsche swatches + native `ColorPicker`), Paint Finish (`Gloss / Satin / Metallic / Matte`), Rim Style (`Fuchs 5-Petal / Cup Alloy / Classic Dish`), Rim Color (`Silver / Black / Gold / Gunmetal`), Brake Caliper Color (`Red / Yellow / Silver / Black / Blue`), Window Tint, PORSCHE Side Lettering, Headlights (On/Off, Brightness, Color Temp `3000–6500 K`), Taillights (On/Off).
-- **Lighting & Environment:** Ambient Lighting, Lighting Intensity, Lighting Direction (`-180°..+180°`), Shadow Intensity, Reflection Intensity, Road Line visibility.
+- **Car Appearance:** Paint Color (8 Porsche swatches + native `ColorPicker`), Paint Finish (`Gloss / Satin / Metallic / Matte`), Rim Style (`Fuchs 5-Petal / Cup Alloy / Classic Dish`), Rim Color (`Silver / Black / Gold / Gunmetal`), Brake Caliper Color (`Red / Yellow / Silver / Black / Blue`), Window Tint, PORSCHE Side Lettering, Headlights (On/Off, Brightness, **Beam Length**, Color Temp `3000–6500 K`), Taillights (On/Off).
+- **Lighting & Environment:** Ambient Lighting, Lighting Intensity, Lighting Direction (`-180°..+180°`), Shadow Intensity, Reflection Intensity, **Road Line visibility & Opacity**.
 - **General:** Car Size (`20–120 pt`), Driving Speed (`20–220 pt/s`), Vertical Position (`-6..120 pt`), **Launch at Login**, and **Reset to Defaults**.
 
 ## Build & Install

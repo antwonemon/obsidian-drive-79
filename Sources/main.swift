@@ -24,10 +24,10 @@ func runVerifyFinal(outDir: String) {
         rig.currentSpeed = settings.vehicleSpeed * dir
         rig.simTime = 0.8
 
-        let wPt = max(96, CGFloat(settings.vehicleSize) * 3.15)
-        let hPt = max(58, CGFloat(settings.vehicleSize) * 1.95)
+        let wPt = max(140, CGFloat(settings.vehicleSize) * 4.4)
+        let hPt = max(62, CGFloat(settings.vehicleSize) * 1.95)
         let v = SpriteOverlayView(frame: NSRect(x: 0, y: 0, width: wPt, height: hPt), rig: rig, settings: settings)
-        v.carPosX = wPt * 0.5
+        v.carPosX = wPt * (dir > 0 ? 0.36 : 0.64)
         let sprites = baker.bakeSprites(settings: settings)
         v.setSprites(sprites)
 
@@ -66,7 +66,17 @@ func runVerifyFinal(outDir: String) {
     sAlt.paintFinish = .gloss; sAlt.rimStyle = .cup; sAlt.rimColor = .gold; sAlt.caliperColor = .yellow
     sAlt.headlightTempK = 3100; sAlt.vehicleSize = 96
     saveSnapshot(name: "final_steel_gold_96pt.png", settings: sAlt, zoom: 2.0)
-    // 4. Guards Red + Deep Dish Gunmetal + Blue Caliper + Hop mid-air
+    // 4. Headlights OFF + Road Line OFF check (both completely removed!)
+    let sOff = GraphicsSettings()
+    sOff.vehicleSize = 96; sOff.headlightsOn = false; sOff.roadLineEnabled = false
+    saveSnapshot(name: "final_beam_off.png", settings: sOff, zoom: 2.0)
+
+    // 5. Warm 3000K halogen long beam (2.0x)
+    let sWarm = GraphicsSettings()
+    sWarm.vehicleSize = 96; sWarm.headlightTempK = 3000; sWarm.headlightBeamLength = 2.0; sWarm.headlightBrightness = 1.25; sWarm.roadLineOpacity = 0.90
+    saveSnapshot(name: "final_beam_warm_long.png", settings: sWarm, zoom: 2.0)
+
+    // 6. Guards Red + Deep Dish Gunmetal + Blue Caliper + Hop mid-air
     let sRed = GraphicsSettings()
     sRed.paintR = 0.66; sRed.paintG = 0.05; sRed.paintB = 0.05
     sRed.paintFinish = .matte; sRed.rimStyle = .deepDish; sRed.rimColor = .gunmetal; sRed.caliperColor = .blue

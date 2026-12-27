@@ -109,7 +109,8 @@ struct SettingsRootView: View {
                 Toggle("PORSCHE Side Lettering", isOn: visualBinding(\.sideDecalEnabled))
                 Toggle("Headlights", isOn: visualBinding(\.headlightsOn))
                 if vm.settings.headlightsOn {
-                    sliderRow("Headlight Brightness", visualBinding(\.headlightBrightness), 0.2...1.6, "%.0f%%", 100)
+                    sliderRow("Headlight Brightness", layoutBinding(\.headlightBrightness), 0.2...1.6, "%.0f%%", 100)
+                    sliderRow("Beam Length", layoutBinding(\.headlightBeamLength), 0.4...2.5, "%.2f×", 1)
                     sliderRow("Color Temperature", visualBinding(\.headlightTempK), 3000...6500, "%.0f K", 1)
                 }
                 Toggle("Taillights", isOn: visualBinding(\.taillightsOn))
@@ -122,6 +123,9 @@ struct SettingsRootView: View {
                 sliderRow("Shadow Intensity", visualBinding(\.shadowIntensity), 0.0...1.0, "%.0f%%", 100)
                 sliderRow("Reflection Intensity", visualBinding(\.reflectionIntensity), 0.0...1.2, "%.0f%%", 100)
                 Toggle("Road Line", isOn: layoutBinding(\.roadLineEnabled))
+                if vm.settings.roadLineEnabled {
+                    sliderRow("Road Line Opacity", layoutBinding(\.roadLineOpacity), 0.1...1.0, "%.0f%%", 100)
+                }
             }
 
             Section("General") {

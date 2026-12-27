@@ -48,6 +48,8 @@ struct CachedCarSprites {
     let wheelRadiusNorm: CGFloat // Normalized wheel radius relative to sprite width
     let brakeRightNorm: CGPoint
     let brakeLeftNorm: CGPoint
+    let headlightRightNorm: CGPoint
+    let headlightLeftNorm: CGPoint
     let groundYNorm: CGFloat     // Ground baseline inside sprite (0..1 from bottom)
     let signature: String
 }
@@ -205,6 +207,8 @@ final class PorscheSpriteBaker {
         let groundPt = projectToNorm(SIMD3<Float>(0.0, 0.0, 0.0))
         let brakeR = projectToNorm(SIMD3<Float>(-2.05, 0.52, 0.45))
         let brakeL = projectToNorm(SIMD3<Float>(2.05, 0.52, -0.45))
+        let headR = projectToNorm(SIMD3<Float>(2.00, 0.64, 0.42))
+        let headL = projectToNorm(SIMD3<Float>(-2.00, 0.64, -0.42))
 
         return CachedCarSprites(
             bodyRight: rightPair.car,
@@ -217,6 +221,8 @@ final class PorscheSpriteBaker {
             wheelRadiusNorm: abs(wEdge.x - wf.x),
             brakeRightNorm: brakeR,
             brakeLeftNorm: brakeL,
+            headlightRightNorm: headR,
+            headlightLeftNorm: headL,
             groundYNorm: groundPt.y,
             signature: settings.visualSignature
         )

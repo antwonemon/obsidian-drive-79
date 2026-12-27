@@ -98,6 +98,7 @@ final class GraphicsSettings: Codable {
     var windowTint: Float = 1.0          // User's baseline: deep smoked dark tint
     var headlightsOn: Bool = true
     var headlightBrightness: Float = 0.90 // 0.2 .. 1.6
+    var headlightBeamLength: Float = 1.25 // 0.4 .. 2.5 (in car lengths ahead)
     var headlightTempK: Float = 4300     // 3000K warm halogen .. 6500K crisp white
     var taillightsOn: Bool = true
     var sideDecalEnabled: Bool = true    // Crisp un-mirrored PORSCHE side lettering
@@ -108,7 +109,8 @@ final class GraphicsSettings: Codable {
     var lightingDirection: Float = 28    // Degrees azimuth (-180 .. +180)
     var shadowIntensity: Float = 0.86    // User's baseline: rich defined dark shadow
     var reflectionIntensity: Float = 0.34 // User's baseline: subtle glossy reflections
-    var roadLineEnabled: Bool = true     // Animated translucent white road line
+    var roadLineEnabled: Bool = true     // Animated dashed white road line
+    var roadLineOpacity: Float = 0.78    // 0.1 .. 1.0
 
     // General
     var vehicleSize: Float = 24          // User's baseline: subtle miniature 24 pt (20..120 pt)
@@ -155,8 +157,8 @@ final class GraphicsSettings: Codable {
 
     enum CodingKeys: String, CodingKey {
         case paintR, paintG, paintB, paintFinish, rimStyle, rimColor, caliperColor
-        case windowTint, headlightsOn, headlightBrightness, headlightTempK, taillightsOn, sideDecalEnabled
-        case ambientLighting, lightingIntensity, lightingDirection, shadowIntensity, reflectionIntensity, roadLineEnabled
+        case windowTint, headlightsOn, headlightBrightness, headlightBeamLength, headlightTempK, taillightsOn, sideDecalEnabled
+        case ambientLighting, lightingIntensity, lightingDirection, shadowIntensity, reflectionIntensity, roadLineEnabled, roadLineOpacity
         case vehicleSize, vehicleSpeed, verticalOffset, launchAtLogin, paused
     }
 
@@ -170,6 +172,7 @@ final class GraphicsSettings: Codable {
         windowTint = def.windowTint
         headlightsOn = def.headlightsOn
         headlightBrightness = def.headlightBrightness
+        headlightBeamLength = def.headlightBeamLength
         headlightTempK = def.headlightTempK
         taillightsOn = def.taillightsOn
         sideDecalEnabled = def.sideDecalEnabled
@@ -179,6 +182,7 @@ final class GraphicsSettings: Codable {
         shadowIntensity = def.shadowIntensity
         reflectionIntensity = def.reflectionIntensity
         roadLineEnabled = def.roadLineEnabled
+        roadLineOpacity = def.roadLineOpacity
         vehicleSize = def.vehicleSize
         vehicleSpeed = def.vehicleSpeed
         verticalOffset = def.verticalOffset
