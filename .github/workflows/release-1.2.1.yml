@@ -60,3 +60,40 @@ jobs:
           SHA-256: $SHA
           NOTES
           gh release create v1.2.1 "$ASSET" --target "$GITHUB_SHA" --title "Obsidian Drive '79 v1.2.1" --notes-file "$RUNNER_TEMP/release-notes.md" --latest
+      - name: Update the public download instructions after publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          export RELEASE_ASSET_JSON="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/v1.2.1" --jq '.assets[] | select(.name=="ObsidianDrive79-v1.2.1.dmg")')"
+          # Synchronize only after the release asset and its digest are visible.
+          git fetch origin main
+          git switch -C main origin/main
+          python3 - <<'PY'
+          import os, json, re
+          from pathlib import Path
+          asset = json.loads(os.environ["RELEASE_ASSET_JSON"])
+          digest = asset["digest"]
+          assert re.fullmatch(r"sha256:[0-9a-f]{64}", digest)
+          sha = digest.split(":")[1]
+          size_mb = f'{asset["size"] / 1024**2:.2f} MB'
+          p = Path("README.md")
+          s = p.read_text()
+          s = s.replace("ObsidianDrive79-v1.2.0.dmg", "ObsidianDrive79-v1.2.1.dmg").replace("/releases/download/v1.2.0/", "/releases/download/v1.2.1/")
+          s = s.replace("1.03 MB", size_mb)
+          s = s.replace("Drag **Obsidian Drive 79.app** onto the **Applications** shortcut in the disk image.", "Open **Applications** in a separate Finder window (Finder > Go > Applications, or Shift-Command-A). Drag **Obsidian Drive 79.app** from the disk image into Applications. The disk image contains only the app.")
+          s = s.replace("8de15f35473a2f1326528e8324419185196940a2de43a5a68b8d77821bb0c63e", sha)
+          p.write_text(s)
+          p = Path("packaging/homebrew/obsidian-drive-79.rb")
+          s = p.read_text().replace('version "1.2.0"', 'version "1.2.1"')
+          s = re.sub(r'sha256 "[0-9a-f]{64}"', f'sha256 "{sha}"', s)
+          p.write_text(s)
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add README.md packaging/homebrew/obsidian-drive-79.rb
+          if ! git diff --cached --quiet; then
+            git commit -m "docs: point installation instructions to verified v1.2.1 DMG"
+            git push origin main
+          fi
