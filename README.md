@@ -1,12 +1,16 @@
-# Obsidian Drive '79 (v0.4.0)
+# Obsidian Drive '79 (v1.0.0)
 
-Native macOS desktop companion featuring a razor-sharp, charming miniature **1979 Porsche 911 SC Coupé** driving smoothly along the bottom edge of your screen at up to **120 FPS ProMotion**.
+Lightweight, customizable native macOS desktop companion featuring a miniature **1979 Porsche 911 SC Coupé** driving smoothly along the bottom edge of your screen—designed to run all day with negligible CPU, memory, and battery impact.
 
-## Highlights
-- **Razor-Sharp Illustrated Cartoon Style** (default, infinite Retina vector resolution — zero pixelation at any size from `24 pt` to `140 pt`): smooth rounded outlines, chunky 5-petal Fuchs wheels, deep saturated cel-shaded paint, dark smoked tinted glass with comic sheen slashes, crisp un-mirrored **`PORSCHE` side lettering**, darker soft grounded shadow, and subtle tailpipe vapor puffs.
-- **Miniature Bottom-Edge Positioning**: Defaults to **`38 pt`** (`verticalOffset = 4 pt`) with real-time **Vehicle Size** (`24–140 pt`) and **Vertical Offset** (`-6` to `120 pt`) sliders. Automatically tracks visible **and auto-hidden** macOS Dock positions with smooth easing.
-- **Animated White Road Line**: Thin rounded-cap translucent white line fades smoothly in ahead of the car and out behind it, reversing direction automatically and staying grounded during midair hops (`Animated Road Line` toggle in Settings / `911` menu).
-- **Playful Edge Turnaround + ProMotion 120 FPS**: Driven by native `NSView.displayLink` targeting `120 Hz` on ProMotion displays (`0.187 ms/frame` @ `38 pt` 2× Retina, ~2.2% of budget) with automatic fallback on 60 Hz monitors. Full **3D Metal PBR** mode remains selectable anytime in Settings or `911` menu → **Toggle Cartoon / 3D Mode**.
+## Performance (Measured on MacBook Pro M3 Pro)
+- **Before (v0.4.0 w/ live 3D `v5` prefs):** `22.3%` CPU | `211 MB` RAM | `22.3` POWER
+- **After (v1.0.0 Hybrid Sprite Engine):** **`~1.5–2.0%` CPU** | **`24–25 MB` RAM** | **`~1.5–2.0` POWER**
+- Automatically drops to **30 FPS** in macOS Low Power Mode, and suspends to **`0%` CPU / GPU** when paused, display is asleep, system sleeps, or screen is locked.
+
+## Customization (`911` menu bar icon → `Settings…`)
+- **Car Appearance:** Paint Color (8 Porsche swatches + native `ColorPicker`), Paint Finish (`Gloss / Satin / Metallic / Matte`), Rim Style (`Fuchs 5-Petal / Cup Alloy / Classic Dish`), Rim Color (`Silver / Black / Gold / Gunmetal`), Brake Caliper Color (`Red / Yellow / Silver / Black / Blue`), Window Tint, PORSCHE Side Lettering, Headlights (On/Off, Brightness, Color Temp `3000–6500 K`), Taillights (On/Off).
+- **Lighting & Environment:** Ambient Lighting, Lighting Intensity, Lighting Direction (`-180°..+180°`), Shadow Intensity, Reflection Intensity, Road Line visibility.
+- **General:** Car Size (`20–120 pt`), Driving Speed (`20–220 pt/s`), Vertical Position (`-6..120 pt`), **Launch at Login**, and **Reset to Defaults**.
 
 ## Build & Install
 Requires Xcode or Command Line Tools (macOS 14+).

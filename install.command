@@ -9,7 +9,7 @@ STAGE="$(mktemp -d)/$APP_NAME"
 MACOS="$STAGE/Contents/MacOS"
 RES="$STAGE/Contents/Resources"
 
-echo "Building Obsidian Drive '79 v0.4.0 (Retina Vector Cartoon + 3D Metal PBR)..."
+echo "Building Obsidian Drive '79 v1.0.0 (Ultra-Lightweight Hybrid Sprite Edition)..."
 mkdir -p "$MACOS" "$RES"
 
 xcrun swiftc -O -whole-module-optimization \
@@ -17,18 +17,16 @@ xcrun swiftc -O -whole-module-optimization \
   Sources/MeshLoader.swift \
   Sources/EnvironmentIBL.swift \
   Sources/VehicleRig.swift \
-  Sources/CartoonPorscheView.swift \
   Sources/Renderer.swift \
-  Sources/OpenCodeMonitor.swift \
+  Sources/SpriteOverlayView.swift \
   Sources/SettingsWindow.swift \
-  Sources/main.swift \
   Sources/OverlayController.swift \
+  Sources/main.swift \
   -framework AppKit \
   -framework SwiftUI \
   -framework Metal \
-  -framework MetalKit \
   -framework QuartzCore \
-  -framework ApplicationServices \
+  -framework ServiceManagement \
   -o "$MACOS/ObsidianDrive"
 
 cp Resources/Shaders.metal "$RES/Shaders.metal"
@@ -44,9 +42,9 @@ cat > "$STAGE/Contents/Info.plist" <<'PLIST'
   <key>CFBundleName</key><string>Obsidian Drive 79</string>
   <key>CFBundleDisplayName</key><string>Obsidian Drive '79</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleVersion</key><string>5</string>
-  <key>CFBundleShortVersionString</key><string>0.4.0</string>
-  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>CFBundleVersion</key><string>10</string>
+  <key>CFBundleShortVersionString</key><string>1.0.0</string>
+  <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
 </dict>
@@ -55,15 +53,13 @@ PLIST
 
 codesign --force --deep --sign - "$STAGE"
 
-# Verify staged bundle before replacing installed app
 if [ ! -x "$STAGE/Contents/MacOS/ObsidianDrive" ]; then
   echo "ERROR: Staged executable missing!"
   exit 1
 fi
 
-# Safely quit any running instance
 if pgrep -f "$APP_NAME/Contents/MacOS/ObsidianDrive" >/dev/null 2>&1; then
-  echo "Stopping running Obsidian Drive '79..."
+  echo "Stopping previous Obsidian Drive '79..."
   osascript -e 'tell application id "local.obsidian.drive79" to quit' >/dev/null 2>&1 || true
   sleep 0.6
   pkill -f "$APP_NAME/Contents/MacOS/ObsidianDrive" >/dev/null 2>&1 || true
@@ -76,4 +72,4 @@ rmdir "$(dirname "$STAGE")" 2>/dev/null || true
 
 echo "Installed to $APP"
 open "$APP"
-echo "Launched Obsidian Drive '79 v0.4.0!"
+echo "Launched Obsidian Drive '79 v1.0.0!"

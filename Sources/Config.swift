@@ -1,42 +1,54 @@
 import AppKit
 import Foundation
+import ServiceManagement
 
-// MARK: - Graphics Presets
-enum GraphicsPreset: String, CaseIterable, Codable {
-    case low = "Low"
-    case medium = "Medium"
-    case high = "High"
-    case ultra = "Ultra"
-    case custom = "Custom"
+enum PaintFinish: String, CaseIterable, Codable {
+    case gloss = "Gloss"
+    case satin = "Satin"
+    case metallic = "Metallic"
+    case matte = "Matte"
 }
 
-enum AntiAliasingMode: String, CaseIterable, Codable {
-    case off = "Off"
-    case fxaa = "FXAA"
-    case msaa4x = "MSAA 4x"
+enum RimStyle: String, CaseIterable, Codable {
+    case fuchs = "Fuchs 5-Petal"
+    case cup = "Cup Alloy"
+    case deepDish = "Classic Dish"
 }
 
-enum CameraMode: String, CaseIterable, Codable {
-    case lowPerspective = "Low Perspective"
-    case orthographic = "Orthographic"
+enum RimColor: String, CaseIterable, Codable {
+    case silver = "Silver"
+    case black = "Black"
+    case gold = "Gold"
+    case gunmetal = "Gunmetal"
+
+    var rgb: (Float, Float, Float) {
+        switch self {
+        case .silver:   return (0.82, 0.84, 0.87)
+        case .black:    return (0.08, 0.09, 0.10)
+        case .gold:     return (0.76, 0.59, 0.24)
+        case .gunmetal: return (0.34, 0.37, 0.41)
+        }
+    }
 }
 
-enum ActivityMode: String, CaseIterable, Codable {
-    case continuous = "Continuous Drive"
-    case openCode = "OpenCode Activity"
+enum CaliperColor: String, CaseIterable, Codable {
+    case red = "Red"
+    case yellow = "Yellow"
+    case silver = "Silver"
+    case black = "Black"
+    case blue = "Blue"
+
+    var rgb: (Float, Float, Float) {
+        switch self {
+        case .red:    return (0.80, 0.10, 0.09)
+        case .yellow: return (0.92, 0.72, 0.10)
+        case .silver: return (0.74, 0.76, 0.79)
+        case .black:  return (0.10, 0.11, 0.13)
+        case .blue:   return (0.18, 0.44, 0.82)
+        }
+    }
 }
 
-enum DriveStyle: String, CaseIterable, Codable {
-    case screenPatrol = "Screen Patrol"
-    case windowPerimeter = "Window Perimeter"
-}
-
-enum RenderStyle: String, CaseIterable, Codable {
-    case cartoon = "Illustrated Cartoon"
-    case metal3D = "3D Metal PBR"
-}
-
-// MARK: - Authentic Porsche 1979 G-Series Paint Colors
 struct PaintSwatch: Identifiable, Equatable {
     let id: String
     let name: String
@@ -44,215 +56,160 @@ struct PaintSwatch: Identifiable, Equatable {
     let red: Float
     let green: Float
     let blue: Float
-    let metallic: Float
 
     var nsColor: NSColor {
         NSColor(srgbRed: CGFloat(red), green: CGFloat(green), blue: CGFloat(blue), alpha: 1.0)
     }
 
     static let presets: [PaintSwatch] = [
-        // Default: rich deep Steel Blue Metallic tailored for miniature glossy stylized look
-        PaintSwatch(id: "steel_blue", name: "Deep Steel Blue", code: "631", red: 0.14, green: 0.27, blue: 0.42, metallic: 0.68),
-        PaintSwatch(id: "minerva_blue", name: "Minerva Blue Metallic", code: "304", red: 0.09, green: 0.20, blue: 0.39, metallic: 0.72),
-        PaintSwatch(id: "petrol_blue", name: "Petrol Blue Metallic", code: "376", red: 0.06, green: 0.18, blue: 0.23, metallic: 0.74),
-        PaintSwatch(id: "light_blue_met", name: "Light Blue Metallic", code: "L30T", red: 0.34, green: 0.48, blue: 0.61, metallic: 0.66),
-        PaintSwatch(id: "silver_met", name: "Silver Metallic", code: "936", red: 0.66, green: 0.69, blue: 0.72, metallic: 0.85),
-        PaintSwatch(id: "guards_red", name: "Guards Red", code: "027", red: 0.66, green: 0.05, blue: 0.05, metallic: 0.12),
-        PaintSwatch(id: "grand_prix_white", name: "Grand Prix White", code: "908", red: 0.86, green: 0.85, blue: 0.82, metallic: 0.06),
-        PaintSwatch(id: "oak_green", name: "Oak Green Metallic", code: "265", red: 0.07, green: 0.17, blue: 0.11, metallic: 0.70),
-        PaintSwatch(id: "obsidian_slate", name: "Obsidian Graphite", code: "BLK", red: 0.09, green: 0.11, blue: 0.14, metallic: 0.68),
+        // Default matches user's saved baseline: Oak Green Metallic (265)!
+        PaintSwatch(id: "oak_green", name: "Oak Green Metallic", code: "265", red: 0.07, green: 0.17, blue: 0.11),
+        PaintSwatch(id: "steel_blue", name: "Steel Blue Metallic", code: "631", red: 0.14, green: 0.27, blue: 0.42),
+        PaintSwatch(id: "minerva_blue", name: "Minerva Blue", code: "304", red: 0.09, green: 0.20, blue: 0.39),
+        PaintSwatch(id: "petrol_blue", name: "Petrol Blue", code: "376", red: 0.06, green: 0.18, blue: 0.23),
+        PaintSwatch(id: "silver_met", name: "Silver Metallic", code: "936", red: 0.66, green: 0.69, blue: 0.72),
+        PaintSwatch(id: "guards_red", name: "Guards Red", code: "027", red: 0.66, green: 0.05, blue: 0.05),
+        PaintSwatch(id: "grand_prix_white", name: "Grand Prix White", code: "908", red: 0.86, green: 0.85, blue: 0.82),
+        PaintSwatch(id: "obsidian_slate", name: "Obsidian Graphite", code: "BLK", red: 0.09, green: 0.11, blue: 0.14),
     ]
 }
 
-// MARK: - Complete User-Configurable Graphics & App Settings
+// Legacy compatibility stubs (kept for VehicleRig compatibility)
+enum DriveStyle: String, Codable { case screenPatrol, windowPerimeter }
+enum ActivityMode: String, Codable { case continuous, openCode }
+
+/// Clean, minimal, user-focused appearance & behavior settings.
+/// Defaults preserve the user's exact saved visual baseline (Oak Green Metallic, 24 pt, dark tint, crisp cartoon look).
 final class GraphicsSettings: Codable {
-    static let defaultsKey = "local.obsidian.drive79.settings.v5"
-    var onChange: (() -> Void)?
+    static let defaultsKey = "local.obsidian.drive79.settings.v10"
+    static let legacyKeyV5 = "local.obsidian.drive79.settings.v5"
 
-    // Preset & Renderer Style
-    var preset: GraphicsPreset = .high
-    var renderStyle: RenderStyle = .cartoon     // Razor-sharp vector cartoon default (3D Metal PBR preserved!)
+    var onChange: (() -> Void)?          // Visual appearance change -> re-bake cached sprites once!
+    var onLayoutChange: (() -> Void)?    // Size/speed/offset/road/pause change -> zero re-bake cost!
 
-    // Rendering & Quality
-    var targetFPS: Int = 120                    // ProMotion 120 target (auto-clamps to display native max!)
-    var renderScale: Float = 1.0                // 0.5 .. 1.5 (relative to Retina backing)
-    var textureQuality: Float = 1.0             // 0.5 .. 1.0
-    var shadowQuality: Int = 2                  // 0=off, 1=512, 2=1024, 3=2048
-    var shadowIntensity: Float = 0.86           // Darker, richer, softer cartoon shadows
-    var contactShadows: Bool = true
-    var ambientOcclusion: Bool = true
-    var ssaoEnabled: Bool = false
-    var aoIntensity: Float = 0.76
-    var reflectionQuality: Float = 0.72
-    var clearcoatIntensity: Float = 1.15
-    var antiAliasing: AntiAliasingMode = .msaa4x
-    var lightingIntensity: Float = 0.94
-    var exposure: Float = -0.05
-    var bloomEnabled: Bool = false
-    var motionBlurEnabled: Bool = false
-    var cameraMode: CameraMode = .lowPerspective
-    var lowPowerMode: Bool = false
-    var sideDecalEnabled: Bool = true           // Classic PORSCHE side lettering decal
-    var stylizedLook: Bool = true
-    var windowTint: Float = 0.88                // Dark sleek tinted glass (0.2..1.0)
-    var roadLineEnabled: Bool = true            // Minimal animated fading white road line!
-
-    // Exhaust Vapor Particles
-    var exhaustSmokeEnabled: Bool = true
-    var smokeOpacity: Float = 0.13              // ~10-15% subtle vapor
-    var smokeLifetime: Float = 0.52
-    var smokeTrailLength: Float = 0.62
-
-    // Vehicle & Positioning
-    var vehicleSize: Float = 38                 // ~50% smaller miniature accessory (24..140 pt!)
-    var verticalOffset: Float = 4               // Distance above visible bottom edge / Dock (-6..120 pt)
-    var vehicleSpeed: Float = 96                // pt/sec smooth desktop cruise
-    var paintR: Float = 0.14                    // Deep Steel Blue Metallic
-    var paintG: Float = 0.27
-    var paintB: Float = 0.42
-    var paintMetallic: Float = 0.68
+    // Car Appearance
+    var paintR: Float = 0.07             // User's baseline: Oak Green Metallic (265)
+    var paintG: Float = 0.17
+    var paintB: Float = 0.11
+    var paintFinish: PaintFinish = .metallic
+    var rimStyle: RimStyle = .fuchs
+    var rimColor: RimColor = .silver
+    var caliperColor: CaliperColor = .red
+    var windowTint: Float = 1.0          // User's baseline: deep smoked dark tint
     var headlightsOn: Bool = true
-    var brakeLightsEnabled: Bool = true
-    var reverseMode: Bool = false
-    var hideWhenInactive: Bool = false          // Visible across desktop patrol by default
-    var activityMode: ActivityMode = .continuous
-    var driveStyle: DriveStyle = .screenPatrol  // Horizontal back-and-forth w/ bouncy edge turnaround!
+    var headlightBrightness: Float = 0.90 // 0.2 .. 1.6
+    var headlightTempK: Float = 4300     // 3000K warm halogen .. 6500K crisp white
+    var taillightsOn: Bool = true
+    var sideDecalEnabled: Bool = true    // Crisp un-mirrored PORSCHE side lettering
+
+    // Lighting & Environment
+    var ambientLighting: Float = 0.65    // 0.1 .. 1.5
+    var lightingIntensity: Float = 1.10  // User's baseline
+    var lightingDirection: Float = 28    // Degrees azimuth (-180 .. +180)
+    var shadowIntensity: Float = 0.86    // User's baseline: rich defined dark shadow
+    var reflectionIntensity: Float = 0.34 // User's baseline: subtle glossy reflections
+    var roadLineEnabled: Bool = true     // Animated translucent white road line
+
+    // General
+    var vehicleSize: Float = 24          // User's baseline: subtle miniature 24 pt (20..120 pt)
+    var vehicleSpeed: Float = 109        // User's baseline: smooth 109 pt/s (20..220 pt/s)
+    var verticalOffset: Float = 5.4      // User's baseline: right along bottom edge (-6..120 pt)
+    var launchAtLogin: Bool = false
     var paused: Bool = false
 
+    // Internal compatibility properties used by VehicleRig
+    var brakeLightsEnabled: Bool { true }
+    var reverseMode: Bool { false }
+    var exhaustSmokeEnabled: Bool { true }
+    var smokeOpacity: Float { 0.11 }
+    var smokeLifetime: Float { 0.50 }
+    var smokeTrailLength: Float { 0.58 }
+    var lowPowerMode: Bool { ProcessInfo.processInfo.isLowPowerModeEnabled }
+
+    var paintMetallic: Float {
+        switch paintFinish {
+        case .gloss:    return 0.10
+        case .satin:    return 0.30
+        case .metallic: return 0.72
+        case .matte:    return 0.04
+        }
+    }
+
+    var paintRoughness: Float {
+        switch paintFinish {
+        case .gloss:    return 0.14
+        case .satin:    return 0.34
+        case .metallic: return 0.18
+        case .matte:    return 0.68
+        }
+    }
+
+    var clearcoatIntensity: Float {
+        switch paintFinish {
+        case .gloss:    return 1.25
+        case .satin:    return 0.45
+        case .metallic: return 1.00
+        case .matte:    return 0.0
+        }
+    }
+
     enum CodingKeys: String, CodingKey {
-        case preset, renderStyle, targetFPS, renderScale, textureQuality, shadowQuality, shadowIntensity
-        case contactShadows, ambientOcclusion, ssaoEnabled, aoIntensity, reflectionQuality
-        case clearcoatIntensity, antiAliasing, lightingIntensity, exposure, bloomEnabled
-        case motionBlurEnabled, cameraMode, lowPowerMode, sideDecalEnabled, stylizedLook, windowTint, roadLineEnabled
-        case exhaustSmokeEnabled, smokeOpacity, smokeLifetime, smokeTrailLength
-        case vehicleSize, verticalOffset, vehicleSpeed, paintR, paintG, paintB, paintMetallic
-        case headlightsOn, brakeLightsEnabled, reverseMode, hideWhenInactive, activityMode, driveStyle, paused
+        case paintR, paintG, paintB, paintFinish, rimStyle, rimColor, caliperColor
+        case windowTint, headlightsOn, headlightBrightness, headlightTempK, taillightsOn, sideDecalEnabled
+        case ambientLighting, lightingIntensity, lightingDirection, shadowIntensity, reflectionIntensity, roadLineEnabled
+        case vehicleSize, vehicleSpeed, verticalOffset, launchAtLogin, paused
     }
 
     init() {}
 
-    func apply(preset p: GraphicsPreset) {
-        preset = p
-        switch p {
-        case .low:
-            targetFPS = 30
-            renderScale = 0.75
-            textureQuality = 0.5
-            shadowQuality = 0
-            shadowIntensity = 0.35
-            contactShadows = true
-            ambientOcclusion = true
-            ssaoEnabled = false
-            aoIntensity = 0.55
-            reflectionQuality = 0.45
-            clearcoatIntensity = 0.4
-            antiAliasing = .off
-            lightingIntensity = 1.0
-            exposure = 0.0
-            bloomEnabled = false
-            motionBlurEnabled = false
-            exhaustSmokeEnabled = true
-            smokeOpacity = 0.09
-            smokeLifetime = 0.40
-            smokeTrailLength = 0.45
-            lowPowerMode = true
-        case .medium:
-            targetFPS = 60
-            renderScale = 1.0
-            textureQuality = 0.8
-            shadowQuality = 1
-            shadowIntensity = 0.45
-            contactShadows = true
-            ambientOcclusion = true
-            ssaoEnabled = false
-            aoIntensity = 0.62
-            reflectionQuality = 0.80
-            clearcoatIntensity = 0.75
-            antiAliasing = .fxaa
-            lightingIntensity = 1.1
-            exposure = 0.0
-            bloomEnabled = false
-            motionBlurEnabled = false
-            exhaustSmokeEnabled = true
-            smokeOpacity = 0.12
-            smokeLifetime = 0.50
-            smokeTrailLength = 0.60
-            lowPowerMode = false
-        case .high:
-            targetFPS = 120
-            renderScale = 1.0
-            textureQuality = 1.0
-            shadowQuality = 2
-            shadowIntensity = 0.80
-            contactShadows = true
-            ambientOcclusion = true
-            ssaoEnabled = false
-            aoIntensity = 0.76
-            reflectionQuality = 0.72
-            clearcoatIntensity = 1.15
-            antiAliasing = .msaa4x
-            lightingIntensity = 0.94
-            exposure = -0.05
-            bloomEnabled = false
-            motionBlurEnabled = false
-            exhaustSmokeEnabled = true
-            smokeOpacity = 0.13
-            smokeLifetime = 0.52
-            smokeTrailLength = 0.62
-            lowPowerMode = false
-        case .ultra:
-            targetFPS = 120
-            renderScale = 1.25
-            textureQuality = 1.0
-            shadowQuality = 3
-            shadowIntensity = 0.58
-            contactShadows = true
-            ambientOcclusion = true
-            ssaoEnabled = true
-            aoIntensity = 0.78
-            reflectionQuality = 1.22
-            clearcoatIntensity = 1.22
-            antiAliasing = .msaa4x
-            lightingIntensity = 1.2
-            exposure = 0.05
-            bloomEnabled = true
-            motionBlurEnabled = true
-            exhaustSmokeEnabled = true
-            smokeOpacity = 0.14
-            smokeLifetime = 0.68
-            smokeTrailLength = 0.85
-            lowPowerMode = false
-        case .custom:
-            break
-        }
+    func resetToDefaults() {
+        let def = GraphicsSettings()
+        paintR = def.paintR; paintG = def.paintG; paintB = def.paintB
+        paintFinish = def.paintFinish
+        rimStyle = def.rimStyle; rimColor = def.rimColor; caliperColor = def.caliperColor
+        windowTint = def.windowTint
+        headlightsOn = def.headlightsOn
+        headlightBrightness = def.headlightBrightness
+        headlightTempK = def.headlightTempK
+        taillightsOn = def.taillightsOn
+        sideDecalEnabled = def.sideDecalEnabled
+        ambientLighting = def.ambientLighting
+        lightingIntensity = def.lightingIntensity
+        lightingDirection = def.lightingDirection
+        shadowIntensity = def.shadowIntensity
+        reflectionIntensity = def.reflectionIntensity
+        roadLineEnabled = def.roadLineEnabled
+        vehicleSize = def.vehicleSize
+        vehicleSpeed = def.vehicleSpeed
+        verticalOffset = def.verticalOffset
+        paused = false
         save()
         onChange?()
+        onLayoutChange?()
     }
 
-    func markCustom() {
-        preset = .custom
+    func applyLaunchAtLogin(_ enabled: Bool) {
+        launchAtLogin = enabled
+        if #available(macOS 13.0, *) {
+            do {
+                if enabled {
+                    try SMAppService.mainApp.register()
+                } else {
+                    try SMAppService.mainApp.unregister()
+                }
+            } catch {
+                NSLog("Obsidian Drive '79: Launch at Login update failed: \(error.localizedDescription)")
+            }
+        }
         save()
-        onChange?()
     }
 
-    func effectiveFPS(isParked: Bool, systemLowPower: Bool, displayMaxFPS: Int = 120) -> Int {
-        let cap = max(30, min(targetFPS, displayMaxFPS))
-        if lowPowerMode || systemLowPower {
-            return isParked ? 10 : min(cap, 30)
-        }
-        if isParked {
-            return min(cap, 15)
-        }
-        return cap
-    }
-
-    func effectiveShadowMapSize() -> Int {
-        switch shadowQuality {
-        case 1: return 512
-        case 2: return 1024
-        case 3: return 2048
-        default: return 0
-        }
+    func headlightColorRGB() -> SIMD3<Float> {
+        // Smooth Kelvin ramp: 3000K warm vintage halogen -> 4500K neutral -> 6500K cool white
+        let t = max(0, min(1, (headlightTempK - 3000.0) / 3500.0))
+        let warm = SIMD3<Float>(1.00, 0.78, 0.48)
+        let cool = SIMD3<Float>(0.90, 0.95, 1.00)
+        return warm * (1.0 - t) + cool * t
     }
 
     func save() {
@@ -266,7 +223,27 @@ final class GraphicsSettings: Codable {
            let s = try? JSONDecoder().decode(GraphicsSettings.self, from: data) {
             return s
         }
-        return GraphicsSettings()
+        // Seamless one-time migration from user's saved v5 settings!
+        let s = GraphicsSettings()
+        if let legacyData = UserDefaults.standard.data(forKey: legacyKeyV5),
+           let json = try? JSONSerialization.jsonObject(with: legacyData) as? [String: Any] {
+            if let v = json["paintR"] as? Double { s.paintR = Float(v) }
+            if let v = json["paintG"] as? Double { s.paintG = Float(v) }
+            if let v = json["paintB"] as? Double { s.paintB = Float(v) }
+            if let v = json["windowTint"] as? Double { s.windowTint = Float(v) }
+            if let v = json["headlightsOn"] as? Bool { s.headlightsOn = v }
+            if let v = json["sideDecalEnabled"] as? Bool { s.sideDecalEnabled = v }
+            if let v = json["lightingIntensity"] as? Double { s.lightingIntensity = Float(v) }
+            if let v = json["shadowIntensity"] as? Double { s.shadowIntensity = Float(v) }
+            if let v = json["reflectionQuality"] as? Double { s.reflectionIntensity = Float(v) }
+            if let v = json["roadLineEnabled"] as? Bool { s.roadLineEnabled = v }
+            if let v = json["vehicleSize"] as? Double { s.vehicleSize = Float(max(20, min(120, v))) }
+            if let v = json["vehicleSpeed"] as? Double { s.vehicleSpeed = Float(max(20, min(220, v))) }
+            if let v = json["verticalOffset"] as? Double { s.verticalOffset = Float(max(-6, min(120, v))) }
+            if let v = json["paused"] as? Bool { s.paused = v }
+            s.save()
+        }
+        return s
     }
 
     var paintNSColor: NSColor {
@@ -276,7 +253,19 @@ final class GraphicsSettings: Codable {
             paintR = Float(c.redComponent)
             paintG = Float(c.greenComponent)
             paintB = Float(c.blueComponent)
-            markCustom()
+            save()
+            onChange?()
         }
+    }
+
+    /// Unique key so we only re-bake cached sprites when a visual appearance setting actually changes!
+    var visualSignature: String {
+        return String(format: "%.3f,%.3f,%.3f,%@,%@,%@,%@,%.2f,%d,%.2f,%.0f,%d,%d,%.2f,%.2f,%.0f,%.2f,%.2f",
+                      paintR, paintG, paintB,
+                      paintFinish.rawValue, rimStyle.rawValue, rimColor.rawValue, caliperColor.rawValue,
+                      windowTint, headlightsOn ? 1 : 0, headlightBrightness, headlightTempK,
+                      taillightsOn ? 1 : 0, sideDecalEnabled ? 1 : 0,
+                      ambientLighting, lightingIntensity, lightingDirection,
+                      shadowIntensity, reflectionIntensity)
     }
 }
