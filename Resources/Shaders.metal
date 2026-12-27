@@ -27,7 +27,13 @@ struct FrameUniforms {
     float    bloomEnabled;
     float    motionBlurEnabled;
     float    aaMode; // 0=off, 1=fxaa, 2=msaa
+    float    sideDecalEnabled;
+    float    stylizedLook;
+    float    windowTint;
+    float    hopHeight;
     float    _pad0;
+    float    _pad1;
+    float    _pad2;
     float2   invResolution;
     float2   carVelocityScreen;
     float4   wheelPos0; // xyz = FL world pos, w = contact shadow strength
@@ -56,6 +62,8 @@ struct Varyings {
     float4 position [[position]];
     float3 worldPos;
     float3 worldNorm;
+    float3 localPos;
+    float3 localNorm;
     float2 uv;
     float  ao;
     float4 shadowCoord;
@@ -161,6 +169,8 @@ vertex Varyings v_car(const device VertexIn *verts [[buffer(0)]],
     o.position = frame.viewProj * wp;
     o.worldPos = wp.xyz;
     o.worldNorm = wn;
+    o.localPos = float3(v.pos);
+    o.localNorm = float3(v.norm);
     o.uv = float2(v.uv);
     o.ao = v.ao;
     o.shadowCoord = frame.lightViewProj * wp;
@@ -173,7 +183,8 @@ fragment float4 f_car(Varyings in [[stage_in]],
                       texturecube<float> envCube [[texture(0)]],
                       texturecube<float> irrCube [[texture(1)]],
                       texture2d<float> brdfLUT [[texture(2)]],
-                      depth2d<float> shadowMap [[texture(3)]]) {
+                      depth2d<float> shadowMap [[texture(3)]],
+                      texture2d<float> decalTex [[texture(4)]]) {
     constexpr sampler sEnv(filter::linear, mip_filter::linear, address::clamp_to_edge);
     constexpr sampler sLUT(filter::linear, address::clamp_to_edge);
 
@@ -196,13 +207,31 @@ fragment float4 f_car(Varyings in [[stage_in]],
 
     // Match Blender export MAT_* IDs
     switch (mid) {
-        case 0: // Body Paint (metallic steel blue by default, user-customizable!)
+        case 0: // Body Paint (deeper, richer glossy finish with subtle metallic sheen!)
             albedo = pow(clamp(frame.paintColor, 0.002, 1.0), float3(2.2));
             metallic = frame.paintMetallic;
-            roughness = mix(0.29, 0.21, clamp(frame.textureQuality, 0.0, 1.0));
+            roughness = frame.stylizedLook > 0.5 ? 0.16 : mix(0.29, 0.21, clamp(frame.textureQuality, 0.0, 1.0));
             clearcoat = 1.0;
-            clearcoatRough = 0.042;
+            clearcoatRough = frame.stylizedLook > 0.5 ? 0.032 : 0.042;
             isPaint = 1.0;
+            // Classic vintage factory "PORSCHE" lower-side decal stripe on BOTH doors (un-mirrored!)
+            if (frame.sideDecalEnabled > 0.5 && obj.materialID == 0 && abs(in.localNorm.z) > 0.65 &&
+                in.localPos.x > -0.50 && in.localPos.x < 0.60 &&
+                in.localPos.y > 0.215 && in.localPos.y < 0.375) {
+                float u = in.localPos.z > 0.0
+                    ? (in.localPos.x - (-0.50)) / 1.10
+                    : (0.60 - in.localPos.x) / 1.10;
+                float v = (0.375 - in.localPos.y) / 0.160;
+                float4 dec = decalTex.sample(sLUT, float2(u, v));
+                if (dec.a > 0.02) {
+                    // Use crisp light silver-cream lettering on dark paints, deep obsidian on light paints
+                    float paintLuma = dot(albedo, float3(0.299, 0.587, 0.114));
+                    float3 decalColor = paintLuma < 0.22 ? float3(0.86, 0.89, 0.94) : float3(0.025, 0.028, 0.034);
+                    albedo = mix(albedo, decalColor, dec.a * 0.94);
+                    metallic = mix(metallic, 0.18, dec.a);
+                    roughness = mix(roughness, 0.28, dec.a);
+                }
+            }
             break;
         case 1: // Trim Black (anodized window surrounds, door handles, engine grille)
             albedo = float3(0.015, 0.016, 0.018);
@@ -301,13 +330,14 @@ fragment float4 f_car(Varyings in [[stage_in]],
             break;
     }
 
-    // Subtle micro-metallic flake perturbation on automotive paint (silky factory Glasurit metallic!)
+    // Subtle micro-metallic flake perturbation on automotive paint (cleaner & glossier in stylized look!)
     float3 N_flake = N;
     if (isPaint > 0.5 && metallic > 0.25 && frame.textureQuality > 0.55) {
-        N_flake = flakeNormal(in.worldPos, N, 420.0, 0.036 * metallic);
-        // Subtle metallic angle shift (steel blue highlights warm slightly toward silver-ice!)
-        float flop = pow(1.0 - max(dot(N, V), 0.0), 2.6);
-        albedo = mix(albedo, albedo * float3(1.12, 1.15, 1.20) + float3(0.008), flop * 0.20 * metallic);
+        float flakeAmp = frame.stylizedLook > 0.5 ? 0.014 : 0.036;
+        N_flake = flakeNormal(in.worldPos, N, 420.0, flakeAmp * metallic);
+        // Richer velvet-like metallic angle shift
+        float flop = pow(1.0 - max(dot(N, V), 0.0), 2.4);
+        albedo = mix(albedo, albedo * float3(1.10, 1.13, 1.18) + float3(0.005), flop * 0.16 * metallic);
     }
 
     // Fine vulcanized satin sheen on rubber tires & bumper strips (no distracting grain)
@@ -381,12 +411,19 @@ fragment float4 f_car(Varyings in [[stage_in]],
         color += (ccDirect * keyRadiance * ndlC * shadow + ccEnv * ccF * 0.95 * frame.reflectionQuality * frame.lightingIntensity) * ccWeight * specAO;
     }
 
-    // Automotive Glass Alpha & Fresnel (IOR 1.52)
+    // Dark, sleek tinted automotive glass (Fresnel IOR 1.52 + configurable dark smoke tint!)
     if (isGlass > 0.5) {
-        float fresnel = 0.042 + 0.958 * pow(1.0 - ndv, 4.6);
-        alpha = clamp(0.30 + fresnel * 0.68, 0.28, 0.96);
-        // Subtle green-blue vintage Porsche Sekurit glass tint
-        color = mix(float3(0.03, 0.055, 0.068), color, clamp(fresnel * 1.15 + 0.35, 0.0, 1.0));
+        float tint = clamp(frame.windowTint, 0.2, 1.0);
+        float fresnel = 0.055 + 0.945 * pow(1.0 - ndv, 4.0);
+        alpha = clamp(mix(0.45, 0.90, tint) + fresnel * 0.24, 0.42, 0.98);
+        // Deep smoked obsidian-blue tint with crisp glossy sky band
+        float3 tintBase = mix(float3(0.018, 0.032, 0.046), float3(0.006, 0.011, 0.018), tint);
+        color = mix(tintBase, color * 0.72, clamp(fresnel * 0.85 + 0.16, 0.0, 0.88));
+    }
+
+    // Subtle playful cartoon/die-cast contrast punch (crisper highlights & richer shadows!)
+    if (frame.stylizedLook > 0.5 && isGlass < 0.5) {
+        color = color * (0.94 + 0.14 * smoothstep(0.18, 0.78, ndl));
     }
 
     // Output HDR linear premultiplied by alpha (composite over transparent backdrop cleanly!)
@@ -411,13 +448,15 @@ vertex ShadowPlaneVOut v_shadow_plane(uint vid [[vertex_id]],
         float2(-1, -1), float2( 1,  1), float2(-1,  1)
     };
     float2 p = quad[vid];
-    // Centered under car, wide enough for angled shadow cast without ever clipping!
-    float4 localP = float4(p.x * 3.8, -0.002, p.y * 2.8, 1.0);
-    float4 wp = frame.carModel * localP;
+    // Stay strictly grounded on Y = -0.002 even when the car performs a playful cartoon hop!
+    float3 carCenter = (frame.carModel * float4(0, 0, 0, 1)).xyz;
+    float3 carFwd = normalize(float3((frame.carModel * float4(1, 0, 0, 0)).x, 0.0, (frame.carModel * float4(1, 0, 0, 0)).z));
+    float3 carRight = cross(float3(0, 1, 0), carFwd);
+    float3 wp3 = float3(carCenter.x, -0.002, carCenter.z) + carFwd * (p.x * 3.8) + carRight * (p.y * 2.8);
     ShadowPlaneVOut o;
-    o.position = frame.viewProj * wp;
-    o.worldPos = wp.xyz;
-    o.shadowCoord = frame.lightViewProj * wp;
+    o.position = frame.viewProj * float4(wp3, 1.0);
+    o.worldPos = wp3;
+    o.shadowCoord = frame.lightViewProj * float4(wp3, 1.0);
     return o;
 }
 
@@ -425,36 +464,38 @@ fragment float4 f_shadow_plane(ShadowPlaneVOut in [[stage_in]],
                                constant FrameUniforms &frame [[buffer(0)]],
                                depth2d<float> shadowMap [[texture(0)]]) {
     float shadowAlpha = 0.0;
+    // Soften & slightly shrink grounded shadow as the car hops upward!
+    float hopAtten = 1.0 / (1.0 + max(0.0, frame.hopHeight) * 1.15);
 
-    // 1. Dynamic soft PCF shadow cast by the car body & wheels
+    // 1. Dynamic dark, rich, well-defined PCF shadow cast by the car body & wheels
     if (frame.shadowEnabled > 0.5 && frame.shadowIntensity > 0.01) {
         float lit = sampleShadowPCF(shadowMap, in.shadowCoord, 0.85);
-        shadowAlpha = max(shadowAlpha, (1.0 - lit) * frame.shadowIntensity * 0.68);
+        float crisp = smoothstep(0.08, 0.90, 1.0 - lit);
+        shadowAlpha = max(shadowAlpha, crisp * frame.shadowIntensity * 0.92 * hopAtten);
     }
 
-    // 2. Soft analytical under-body & individual tire contact shadows (grounding!)
+    // 2. Darker, richer, tighter under-body & individual tire contact shadows (charming miniature grounding!)
     if (frame.contactShadows > 0.5) {
-        // Tire contact ellipses under all 4 wheels
         float4 wheels[4] = { frame.wheelPos0, frame.wheelPos1, frame.wheelPos2, frame.wheelPos3 };
         float tireContact = 0.0;
+        float rScale = 1.0 + max(0.0, frame.hopHeight) * 0.22;
         for (int i = 0; i < 4; i++) {
-            float d = length((in.worldPos.xz - wheels[i].xz) / float2(0.36, 0.24));
-            tireContact = max(tireContact, exp(-d * d * 2.6) * 0.64);
+            float d = length((in.worldPos.xz - wheels[i].xz) / (float2(0.36, 0.25) * rScale));
+            tireContact = max(tireContact, exp(-d * d * 3.1) * 0.86);
         }
-        // Soft diffused chassis belly ambient shadow
         float3 carCenter = (frame.carModel * float4(0, 0, 0, 1)).xyz;
-        float3 carFwd = normalize((frame.carModel * float4(1, 0, 0, 0)).xyz);
-        float3 carRight = normalize((frame.carModel * float4(0, 0, 1, 0)).xyz);
+        float3 carFwd = normalize(float3((frame.carModel * float4(1, 0, 0, 0)).x, 0.0, (frame.carModel * float4(1, 0, 0, 0)).z));
+        float3 carRight = cross(float3(0, 1, 0), carFwd);
         float2 rel = in.worldPos.xz - carCenter.xz;
-        float lx = dot(rel, carFwd.xz) / 2.15;
-        float lz = dot(rel, carRight.xz) / 0.88;
+        float lx = dot(rel, carFwd.xz) / (2.18 * rScale);
+        float lz = dot(rel, carRight.xz) / (0.86 * rScale);
         float dCar = length(float2(lx, lz));
-        float belly = smoothstep(1.32, 0.35, dCar) * 0.36;
-        shadowAlpha = max(shadowAlpha, max(tireContact, belly) * max(0.35, frame.shadowIntensity));
+        float belly = smoothstep(1.18, 0.30, dCar) * 0.62;
+        shadowAlpha = max(shadowAlpha, max(tireContact, belly) * max(0.45, frame.shadowIntensity) * hopAtten);
     }
 
     // Fade gently at shadow plane border so no hard edge can ever appear
-    shadowAlpha = clamp(shadowAlpha, 0.0, 0.72);
+    shadowAlpha = clamp(shadowAlpha, 0.0, 0.86);
     if (shadowAlpha < 0.002) discard_fragment();
     return float4(0.0, 0.0, 0.0, shadowAlpha);
 }

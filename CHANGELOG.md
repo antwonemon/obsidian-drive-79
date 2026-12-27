@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.1 (Build 4) — Miniature Stylized Look, `PORSCHE` Side Decal, Cartoon Hop Turnaround & ProMotion 120 FPS
+- Reduced default vehicle size from `128 pt` to **`72 pt`** (adjustable `48–180 pt`) so it remains a subtle miniature desktop accessory.
+- Deepened default paint to rich **Deep Steel Blue Metallic (`0.14, 0.27, 0.42`)** with softer glossy reflections (`reflectionQuality = 0.72`, `clearcoatIntensity = 1.15`) and a cleaner, playful stylized finish (`stylizedLook = true`, adjustable toggle).
+- Darkened and smoked window glass tint (`windowTint = 0.84`, adjustable `20–100%`).
+- Darkened, sharpened, and enriched ground shadows (`shadowIntensity = 0.80`, tighter contact shadows, crisp PCF falloff) with dynamic shadow softening/shrinking during midair hops.
+- Added classic vintage factory **`PORSCHE` side lettering + horizontal pin-stripe decal** generated via CoreGraphics/CoreText and mapped cleanly un-mirrored on BOTH doors (`sideDecalEnabled` toggle).
+- Added default **Screen Patrol** horizontal back-and-forth driving across the display with a playful 4-stage edge turnaround at **both** left and right monitor edges:
+  1. Gentle bump & suspension compression (`bumpSquash`)
+  2. Exaggerated cartoon vertical hop (`hopSpin`)
+  3. Smooth midair 180° turnaround (`hopSpin`)
+  4. Damped suspension bounce landing & smooth acceleration in the opposite direction (`landBounce` → `driving`)
+- Preserved existing **Window Perimeter** driving mode as a selectable option in Settings.
+- Added automatic **ProMotion 120 FPS** targeting synced to the active display's `maximumFramesPerSecond`, with automatic fallback on 60 Hz monitors and `didChangeScreenParametersNotification` tracking across displays/scaling.
+- Verified both edge turnarounds, 120 Hz ProMotion detection, 2× Retina backing scale, `PORSCHE` decal on both sides, dark tinted windows, darker shadows, and M3 Pro GPU timing (`0.134 ms` avg on High MSAA 4×).
+
 ## 0.3.0 (Build 3) — Photorealistic 3D Metal PBR Overhaul
 - Replaced procedural 2D Core Graphics car with an original, blueprint-proportioned **3D 1979 Porsche 911 SC Coupé** authored in Blender 5.3.1 (40 rigged submeshes, 39,560 triangles, baked ray-traced per-vertex AO, 1.23 MB `.od3d` binary + `.blend` + `.glb`).
 - Verified geometry from 6 studio angles (front, rear, side, top, front 3/4, rear 3/4) against Wikimedia Commons 911 SC reference photographs.

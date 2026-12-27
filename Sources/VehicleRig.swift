@@ -18,23 +18,46 @@ private struct ActiveParticle {
     var seed: Float
 }
 
-/// Complete delta-time-based 3D kinematic vehicle rig, smooth rounded perimeter path,
-/// wheel rotation/steering, suspension pitch/roll, brake lights, and exhaust vapor particle simulation.
+enum TurnaroundPhase: String {
+    case driving
+    case bumpSquash
+    case hopSpin
+    case landBounce
+}
+
+/// Complete delta-time-based 3D kinematic vehicle rig.
+/// Supports BOTH:
+///  - Screen Patrol (default): horizontal back-and-forth across the monitor with playful edge bump ->
+///    suspension squash -> cartoon hop -> midair 180° turnaround -> damped landing bounce -> smooth acceleration!
+///  - Window Perimeter: smooth rounded-corner orbit around the active VS Code window.
 final class VehicleRig {
-    // Path state (clockwise/counter-clockwise around VS Code window)
+    // Shared state
     var distance: CGFloat = 0
     var currentSpeed: Float = 0           // pt/sec (signed by travel direction)
     var acceleration: Float = 0           // pt/sec^2
     var steeringAngle: Float = 0          // radians (front wheels)
     var wheelSpin: Float = 0              // radians
-    var carYaw: Float = 0                 // radians in 3D overlay view (+X nose -> 0 = right)
-    var bodyPitch: Float = 0              // nose dive on braking, squat on accel
+    var carYaw: Float = 0                 // radians in 3D overlay view (+X nose -> 0 = right, π = left)
+    var bodyPitch: Float = 0              // nose dive on braking/bump, squat on accel
     var bodyRoll: Float = 0               // lean outward on turns
-    var suspensionBob: Float = 0          // subtle road ripple
+    var suspensionBob: Float = 0          // subtle road ripple & squash dip
+    var hopHeight: Float = 0              // vertical cartoon hop height in car-local meters (0..1.45)
+    var squashY: Float = 1.0              // vertical squash & stretch scale
+    var stretchXZ: Float = 1.0            // volume-preserving horizontal squash & stretch
     var brakingAmount: Float = 0          // 0..1 brake light intensity
     var isParked: Bool = false
     var screenVelocity = SIMD2<Float>(0, 0)
     var simTime: Float = 0
+
+    // Horizontal Screen Patrol & playful edge turnaround state
+    var patrolX: CGFloat = 240
+    var patrolInitialized: Bool = false
+    var patrolDirection: Float = 1.0      // +1 moving right, -1 moving left
+    var turnaroundPhase: TurnaroundPhase = .driving
+    var phaseTime: Float = 0
+    private var spinStartYaw: Float = 0
+    private var spinTargetYaw: Float = 0
+    private var bumpEdgeX: CGFloat = 0
 
     // Exhaust vapor particles
     private var particles: [ActiveParticle] = []
@@ -110,8 +133,205 @@ final class VehicleRig {
         return Float((rngState >> 33) & 0xFFFF) / 65535.0
     }
 
+    private func easeInOutCubic(_ t: Float) -> Float {
+        let x = max(0, min(1, t))
+        return x < 0.5 ? 4 * x * x * x : 1 - pow(-2 * x + 2, 3) / 2
+    }
+
+    private func easeOutQuad(_ t: Float) -> Float {
+        let x = max(0, min(1, t))
+        return 1 - (1 - x) * (1 - x)
+    }
+
+    /// Update horizontal desktop patrol with playful bump -> suspension squash -> cartoon hop -> midair 180° flip -> bounce landing!
+    func updatePatrol(dt rawDT: Float, screenVisibleFrame: CGRect, shouldDrive: Bool, settings: GraphicsSettings, exhaustLocalAnchor: SIMD3<Float>) {
+        let dt = min(max(rawDT, 0.0005), 0.05)
+        simTime += dt
+
+        let margin = CGFloat(max(44, settings.vehicleSize * 0.62))
+        let minX = screenVisibleFrame.minX + margin
+        let maxX = max(minX + 40, screenVisibleFrame.maxX - margin)
+        let baselineY = screenVisibleFrame.minY + CGFloat(max(28, settings.vehicleSize * 0.42))
+
+        if !patrolInitialized {
+            patrolX = minX + (maxX - minX) * 0.30
+            patrolDirection = 1.0
+            carYaw = 0.0
+            worldCenter = CGPoint(x: patrolX, y: baselineY)
+            patrolInitialized = true
+        }
+        // Keep safely clamped on display resize/change without teleporting mid-flight
+        patrolX = min(max(patrolX, minX), maxX)
+        prevCenter = worldCenter
+        prevYaw = carYaw
+
+        let ptPerMeter = max(10.0, settings.vehicleSize / 4.30)
+        let wheelRadiusPt = 0.320 * ptPerMeter
+
+        switch turnaroundPhase {
+        case .driving:
+            hopHeight = 0.0
+            squashY += (1.0 - squashY) * min(1.0, dt * 14.0)
+            stretchXZ += (1.0 - stretchXZ) * min(1.0, dt * 14.0)
+            steeringAngle += (0.0 - steeringAngle) * min(1.0, dt * 12.0)
+
+            let cruiseMag = shouldDrive ? settings.vehicleSpeed : 0.0
+            // Ease down smoothly as we approach either monitor edge (anticipation before bump!)
+            let distToEdge = Float(patrolDirection > 0 ? (maxX - patrolX) : (patrolX - minX))
+            let slowZone: Float = max(48.0, settings.vehicleSpeed * 0.45)
+            let edgeFactor: Float = (shouldDrive && distToEdge < slowZone) ? max(0.38, distToEdge / slowZone) : 1.0
+            let desiredVel = cruiseMag * edgeFactor * patrolDirection
+
+            let accelRate: Float = abs(desiredVel) > abs(currentSpeed) ? 140.0 : 195.0
+            let prevSpeed = currentSpeed
+            let diff = desiredVel - currentSpeed
+            let step = accelRate * dt
+            if abs(diff) <= step {
+                currentSpeed = desiredVel
+            } else {
+                currentSpeed += (diff > 0 ? 1 : -1) * step
+            }
+            acceleration = (currentSpeed - prevSpeed) / dt
+            isParked = (abs(currentSpeed) < 1.0 && !shouldDrive)
+
+            patrolX += CGFloat(currentSpeed * dt)
+            wheelSpin -= (abs(currentSpeed) * dt) / wheelRadiusPt
+
+            let targetYaw: Float = patrolDirection > 0 ? 0.0 : Float.pi
+            carYaw = wrapAngle(carYaw + wrapAngle(targetYaw - carYaw) * min(1.0, dt * 14.0))
+
+            let decel = (patrolDirection * acceleration) < -18.0
+            let targetBrake: Float = settings.brakeLightsEnabled && (decel || isParked) ? (decel ? 0.9 : 0.45) : 0.0
+            brakingAmount += (targetBrake - brakingAmount) * min(1.0, dt * 14.0)
+
+            let targetPitch = max(-0.045, min(0.045, -patrolDirection * acceleration * 0.00024))
+            bodyPitch += (targetPitch - bodyPitch) * min(1.0, dt * 10.0)
+            bodyRoll += (0.0 - bodyRoll) * min(1.0, dt * 10.0)
+            suspensionBob = abs(currentSpeed) > 2.0 ? sin(simTime * 13.5) * 0.016 * min(1.0, abs(currentSpeed) / 90.0) : 0.0
+
+            // Check edge arrival -> initiate playful cartoon turnaround!
+            if shouldDrive && patrolDirection > 0 && patrolX >= maxX {
+                patrolX = maxX
+                bumpEdgeX = maxX
+                turnaroundPhase = .bumpSquash
+                phaseTime = 0
+                spinStartYaw = 0.0
+                spinTargetYaw = Float.pi
+            } else if shouldDrive && patrolDirection < 0 && patrolX <= minX {
+                patrolX = minX
+                bumpEdgeX = minX
+                turnaroundPhase = .bumpSquash
+                phaseTime = 0
+                spinStartYaw = Float.pi
+                spinTargetYaw = 2.0 * Float.pi
+            }
+
+        case .bumpSquash:
+            // Step 1: Gentle comical edge bump & suspension compression!
+            phaseTime += dt
+            let dur: Float = 0.16
+            let t = min(1.0, phaseTime / dur)
+            let s = sin(t * Float.pi) // peaks sharply mid-bump
+            currentSpeed = 0
+            acceleration = 0
+            isParked = false
+            hopHeight = 0.0
+            squashY = 1.0 - 0.22 * s
+            stretchXZ = 1.0 + 0.13 * s
+            suspensionBob = -0.10 * s
+            bodyPitch = -0.11 * s * patrolDirection // slight nose-dip toward edge
+            brakingAmount = settings.brakeLightsEnabled ? 1.0 : 0.0
+            // Tiny gentle nudge into edge and rebound back
+            patrolX = bumpEdgeX + CGFloat(sin(t * Float.pi) * 4.5 * patrolDirection)
+            if phaseTime >= dur {
+                turnaroundPhase = .hopSpin
+                phaseTime = 0
+            }
+
+        case .hopSpin:
+            // Step 2 & 3: Exaggerated joyful cartoon hop + smooth midair 180° turnaround!
+            phaseTime += dt
+            let dur: Float = 0.48
+            let t = min(1.0, phaseTime / dur)
+            let hopArc = sin(t * Float.pi)
+            hopHeight = 1.25 * hopArc
+            // Slight rebound drift inward off the edge during midair spin
+            let inwardOffset: CGFloat = CGFloat(easeOutQuad(t) * 18.0)
+            patrolX = bumpEdgeX - CGFloat(patrolDirection) * inwardOffset
+
+            // Stretch upward on launch, tuck slightly at apex, prepare to land
+            let stretchCurve = cos(t * Float.pi * 2.0) * 0.085
+            squashY = 1.0 + stretchCurve + 0.04 * hopArc
+            stretchXZ = 1.0 - (stretchCurve * 0.55)
+            suspensionBob = 0.0
+            // Smooth 180° midair spin
+            let spinT = easeInOutCubic(t)
+            carYaw = wrapAngle(spinStartYaw + (spinTargetYaw - spinStartYaw) * spinT)
+            // Subtle playful tilt while leaping
+            bodyPitch = sin(t * Float.pi * 2.0) * 0.095
+            bodyRoll = sin(t * Float.pi) * 0.065 * patrolDirection
+            // Kick wheels happily in midair
+            wheelSpin -= dt * 6.5
+            brakingAmount = 0.0
+
+            if phaseTime >= dur {
+                turnaroundPhase = .landBounce
+                phaseTime = 0
+                hopHeight = 0.0
+                patrolDirection = -patrolDirection
+                carYaw = patrolDirection > 0 ? 0.0 : Float.pi
+            }
+
+        case .landBounce:
+            // Step 4: Damped cartoon suspension bounce on landing!
+            phaseTime += dt
+            let dur: Float = 0.30
+            let t = min(1.0, phaseTime / dur)
+            let decay = exp(-t * 5.2)
+            let osc = sin(t * Float.pi * 3.0)
+            hopHeight = 0.0
+            squashY = 1.0 - 0.19 * osc * decay
+            stretchXZ = 1.0 + 0.11 * osc * decay
+            suspensionBob = -0.095 * osc * decay
+            bodyPitch = 0.065 * osc * decay
+            bodyRoll = 0.0
+            // Begin accelerating smoothly right out of the bounce settle!
+            let accelBlend = easeOutQuad(max(0.0, (t - 0.35) / 0.65))
+            currentSpeed = shouldDrive ? settings.vehicleSpeed * 0.42 * accelBlend * patrolDirection : 0
+            patrolX += CGFloat(currentSpeed * dt)
+            wheelSpin -= (abs(currentSpeed) * dt) / wheelRadiusPt
+            brakingAmount = settings.brakeLightsEnabled ? 0.25 * (1.0 - t) : 0.0
+
+            if phaseTime >= dur {
+                turnaroundPhase = .driving
+                phaseTime = 0
+                squashY = 1.0
+                stretchXZ = 1.0
+                suspensionBob = 0.0
+                bodyPitch = 0.0
+            }
+        }
+
+        worldCenter = CGPoint(x: patrolX, y: baselineY)
+
+        // Screen-space velocity estimate for subtle motion blur
+        let vx = Float(worldCenter.x - prevCenter.x)
+        let vy = Float(worldCenter.y - prevCenter.y)
+        let mag = hypot(vx, vy)
+        if mag > 0.05 && mag < 180 {
+            screenVelocity = SIMD2<Float>(vx * 0.0014, -vy * 0.0014)
+        } else {
+            screenVelocity *= 0.82
+        }
+
+        updateExhaustParticles(dt: dt, settings: settings, exhaustAnchor: exhaustLocalAnchor)
+    }
     func update(dt rawDT: Float, targetRect: CGRect, shouldDrive: Bool, settings: GraphicsSettings, exhaustLocalAnchor: SIMD3<Float>) {
         let dt = min(max(rawDT, 0.001), 0.08)
+        hopHeight = 0.0
+        squashY = 1.0
+        stretchXZ = 1.0
+        turnaroundPhase = .driving
         simTime += dt
 
         let targetSpeedMag = shouldDrive ? settings.vehicleSpeed : 0
@@ -187,13 +407,15 @@ final class VehicleRig {
         updateExhaustParticles(dt: dt, settings: settings, exhaustAnchor: exhaustLocalAnchor)
     }
 
-    /// Build the 3D transform matrix placing the car cleanly inside the local overlay camera frame.
+    /// Build the 3D transform matrix placing the car cleanly inside the local overlay camera frame
+    /// (supports playful hopHeight, squash & stretch, suspension bounce, pitch, roll & yaw!).
     func carModelMatrix() -> float4x4 {
-        let trans = float4x4.translation(0, suspensionBob, 0)
+        let trans = float4x4.translation(0, suspensionBob + hopHeight, 0)
         let yawM = float4x4.rotationY(carYaw)
         let pitchM = float4x4.rotationZ(bodyPitch)
         let rollM = float4x4.rotationX(bodyRoll)
-        return trans * yawM * pitchM * rollM
+        let scaleM = float4x4.scale(stretchXZ, squashY, stretchXZ)
+        return trans * yawM * pitchM * rollM * scaleM
     }
 
     /// Build exact articulated wheel transform matrix (pivot + steering + rolling spin).
@@ -273,6 +495,15 @@ final class VehicleRig {
 
 // MARK: - Compact Matrix Math Helpers
 extension float4x4 {
+    static func scale(_ x: Float, _ y: Float, _ z: Float) -> float4x4 {
+        float4x4(
+            SIMD4<Float>(x, 0, 0, 0),
+            SIMD4<Float>(0, y, 0, 0),
+            SIMD4<Float>(0, 0, z, 0),
+            SIMD4<Float>(0, 0, 0, 1)
+        )
+    }
+
     static func translation(_ x: Float, _ y: Float, _ z: Float) -> float4x4 {
         float4x4(
             SIMD4<Float>(1, 0, 0, 0),

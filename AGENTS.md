@@ -7,6 +7,11 @@
 - Baseline backup: `~/Downloads/ObsidianDrive79-backup-v0.2.0/` (git tag/commit `85f1010`)
 - Note: When this overhaul began, v0.2.0 `Obsidian Drive 79.app` was running and disappeared from `~/Applications` before backup copy completed; v0.2.0 source files were fully preserved in both git commit `85f1010` and `~/Downloads/ObsidianDrive79-backup-v0.2.0/`.
 
+## Current State (v0.3.1, Build 4)
+- Default mode: **Screen Patrol** (horizontal back-and-forth across visible display with playful bump → squash → cartoon hop → midair 180° turnaround → bounce landing on both edges). **Window Perimeter** mode preserved in Settings.
+- Visual tuning: Compact `72 pt` default size (`48–180 pt`), **Deep Steel Blue Metallic** (`0.14, 0.27, 0.42`), subtle glossy clearcoat (`1.15`), darker smoked tinted glass (`0.84`), darker richer ground shadows (`0.80`, hop-attenuated), playful stylized shading, and CoreGraphics-generated vintage **`PORSCHE` lower-side decal** on both doors (un-mirrored).
+- Performance: Auto-targets **120 FPS** on ProMotion displays via `NSScreen.maximumFramesPerSecond` with automatic fallback; `0.134 ms` avg GPU frame time on High (`MSAA 4×`, `1024` shadow).
+- Checkpoint tags: `v0.3.0-checkpoint` (`27504a5`), v0.2.0 baseline (`85f1010`).
 ## Architecture Decision
 - **Selected:** Native **Apple Metal + MetalKit (`MTKView` / `CAMetalLayer`)** with `isOpaque = false` and premultiplied alpha compositing.
 - **Why not SceneKit:** Officially deprecated by Apple.

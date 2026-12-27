@@ -26,6 +26,11 @@ enum ActivityMode: String, CaseIterable, Codable {
     case openCode = "OpenCode Activity"
 }
 
+enum DriveStyle: String, CaseIterable, Codable {
+    case screenPatrol = "Screen Patrol"
+    case windowPerimeter = "Window Perimeter"
+}
+
 // MARK: - Authentic Porsche 1979 G-Series Paint Colors
 struct PaintSwatch: Identifiable, Equatable {
     let id: String
@@ -41,75 +46,79 @@ struct PaintSwatch: Identifiable, Equatable {
     }
 
     static let presets: [PaintSwatch] = [
-        // Default requested: metallic steel blue (period 1970s Porsche blue-grey metallic)
-        PaintSwatch(id: "steel_blue", name: "Steel Blue Metallic", code: "631", red: 0.27, green: 0.40, blue: 0.52, metallic: 0.78),
-        PaintSwatch(id: "minerva_blue", name: "Minerva Blue Metallic", code: "304", red: 0.14, green: 0.28, blue: 0.47, metallic: 0.80),
-        PaintSwatch(id: "petrol_blue", name: "Petrol Blue Metallic", code: "376", red: 0.09, green: 0.23, blue: 0.28, metallic: 0.82),
-        PaintSwatch(id: "light_blue_met", name: "Light Blue Metallic", code: "L30T", red: 0.44, green: 0.57, blue: 0.68, metallic: 0.76),
-        PaintSwatch(id: "silver_met", name: "Silver Metallic", code: "936", red: 0.70, green: 0.72, blue: 0.74, metallic: 0.88),
-        PaintSwatch(id: "guards_red", name: "Guards Red", code: "027", red: 0.72, green: 0.07, blue: 0.06, metallic: 0.08),
-        PaintSwatch(id: "grand_prix_white", name: "Grand Prix White", code: "908", red: 0.88, green: 0.87, blue: 0.84, metallic: 0.05),
-        PaintSwatch(id: "oak_green", name: "Oak Green Metallic", code: "265", red: 0.10, green: 0.22, blue: 0.15, metallic: 0.76),
-        PaintSwatch(id: "obsidian_slate", name: "Obsidian Graphite", code: "BLK", red: 0.12, green: 0.14, blue: 0.17, metallic: 0.72),
+        // Default: rich deep Steel Blue Metallic tailored for miniature glossy stylized look
+        PaintSwatch(id: "steel_blue", name: "Deep Steel Blue", code: "631", red: 0.14, green: 0.27, blue: 0.42, metallic: 0.68),
+        PaintSwatch(id: "minerva_blue", name: "Minerva Blue Metallic", code: "304", red: 0.09, green: 0.20, blue: 0.39, metallic: 0.72),
+        PaintSwatch(id: "petrol_blue", name: "Petrol Blue Metallic", code: "376", red: 0.06, green: 0.18, blue: 0.23, metallic: 0.74),
+        PaintSwatch(id: "light_blue_met", name: "Light Blue Metallic", code: "L30T", red: 0.34, green: 0.48, blue: 0.61, metallic: 0.66),
+        PaintSwatch(id: "silver_met", name: "Silver Metallic", code: "936", red: 0.66, green: 0.69, blue: 0.72, metallic: 0.85),
+        PaintSwatch(id: "guards_red", name: "Guards Red", code: "027", red: 0.66, green: 0.05, blue: 0.05, metallic: 0.12),
+        PaintSwatch(id: "grand_prix_white", name: "Grand Prix White", code: "908", red: 0.86, green: 0.85, blue: 0.82, metallic: 0.06),
+        PaintSwatch(id: "oak_green", name: "Oak Green Metallic", code: "265", red: 0.07, green: 0.17, blue: 0.11, metallic: 0.70),
+        PaintSwatch(id: "obsidian_slate", name: "Obsidian Graphite", code: "BLK", red: 0.09, green: 0.11, blue: 0.14, metallic: 0.68),
     ]
 }
 
 // MARK: - Complete User-Configurable Graphics & App Settings
 final class GraphicsSettings: Codable {
-    static let defaultsKey = "local.obsidian.drive79.settings.v3"
+    static let defaultsKey = "local.obsidian.drive79.settings.v4"
     var onChange: (() -> Void)?
 
     // Preset
     var preset: GraphicsPreset = .high
 
     // Rendering & Quality
-    var targetFPS: Int = 60                     // 30, 60, 120
+    var targetFPS: Int = 120                    // ProMotion 120 target (auto-clamps to display native max!)
     var renderScale: Float = 1.0                // 0.5 .. 1.5 (relative to Retina backing)
-    var textureQuality: Float = 1.0             // 0.5 .. 1.0 (mip bias / anisotropic & flake detail)
+    var textureQuality: Float = 1.0             // 0.5 .. 1.0
     var shadowQuality: Int = 2                  // 0=off, 1=512, 2=1024, 3=2048
-    var shadowIntensity: Float = 0.52           // 0.0 .. 1.0
+    var shadowIntensity: Float = 0.80           // Darker, richer, more defined shadows
     var contactShadows: Bool = true
     var ambientOcclusion: Bool = true
-    var ssaoEnabled: Bool = false               // High/Ultra optional screen-space AO
-    var aoIntensity: Float = 0.65               // 0.0 .. 1.0
-    var reflectionQuality: Float = 1.0          // 0.25 .. 1.5 (IBL intensity & specular sharpness)
-    var clearcoatIntensity: Float = 1.0         // 0.0 .. 1.5
+    var ssaoEnabled: Bool = false
+    var aoIntensity: Float = 0.76               // Richer recessed shadow definition
+    var reflectionQuality: Float = 0.72         // Subtle glossy reflections (avoids washed-out glare)
+    var clearcoatIntensity: Float = 1.15        // Crisp miniature toy-gloss clearcoat
     var antiAliasing: AntiAliasingMode = .msaa4x
-    var lightingIntensity: Float = 0.96         // 0.4 .. 2.0
-    var exposure: Float = 0.0                   // -1.5 .. +1.5 EV
+    var lightingIntensity: Float = 0.94         // Deeper richer paint saturation
+    var exposure: Float = -0.05                 // Slightly richer midtones
     var bloomEnabled: Bool = false
     var motionBlurEnabled: Bool = false
     var cameraMode: CameraMode = .lowPerspective
     var lowPowerMode: Bool = false
+    var sideDecalEnabled: Bool = true           // Classic PORSCHE side lettering decal
+    var stylizedLook: Bool = true               // Playful miniature die-cast/cartoon polish
+    var windowTint: Float = 0.84                // Darker, sleeker tinted glass (0.2..1.0)
 
     // Exhaust Vapor Particles
     var exhaustSmokeEnabled: Bool = true
-    var smokeOpacity: Float = 0.13              // ~10-15% default
-    var smokeLifetime: Float = 0.58             // ~0.4-0.8s default
-    var smokeTrailLength: Float = 0.70          // 0.2 .. 1.5
+    var smokeOpacity: Float = 0.13              // ~10-15% subtle vapor
+    var smokeLifetime: Float = 0.52
+    var smokeTrailLength: Float = 0.62
 
     // Vehicle & Driving
-    var vehicleSize: Float = 128                // overlay car length in points (~90..220)
-    var vehicleSpeed: Float = 92                // pt/sec
-    var paintR: Float = 0.27                    // Default: Steel Blue Metallic
-    var paintG: Float = 0.40
-    var paintB: Float = 0.52
-    var paintMetallic: Float = 0.78
+    var vehicleSize: Float = 72                 // Compact subtle miniature desktop accessory (48..180 pt)
+    var vehicleSpeed: Float = 110               // pt/sec smooth desktop cruise
+    var paintR: Float = 0.14                    // Deep Steel Blue Metallic
+    var paintG: Float = 0.27
+    var paintB: Float = 0.42
+    var paintMetallic: Float = 0.68
     var headlightsOn: Bool = true
     var brakeLightsEnabled: Bool = true
     var reverseMode: Bool = false
-    var hideWhenInactive: Bool = true
+    var hideWhenInactive: Bool = false          // Visible across desktop patrol by default
     var activityMode: ActivityMode = .continuous
+    var driveStyle: DriveStyle = .screenPatrol  // Horizontal back-and-forth w/ bouncy edge turnaround!
     var paused: Bool = false
 
     enum CodingKeys: String, CodingKey {
         case preset, targetFPS, renderScale, textureQuality, shadowQuality, shadowIntensity
         case contactShadows, ambientOcclusion, ssaoEnabled, aoIntensity, reflectionQuality
         case clearcoatIntensity, antiAliasing, lightingIntensity, exposure, bloomEnabled
-        case motionBlurEnabled, cameraMode, lowPowerMode
+        case motionBlurEnabled, cameraMode, lowPowerMode, sideDecalEnabled, stylizedLook, windowTint
         case exhaustSmokeEnabled, smokeOpacity, smokeLifetime, smokeTrailLength
         case vehicleSize, vehicleSpeed, paintR, paintG, paintB, paintMetallic
-        case headlightsOn, brakeLightsEnabled, reverseMode, hideWhenInactive, activityMode, paused
+        case headlightsOn, brakeLightsEnabled, reverseMode, hideWhenInactive, activityMode, driveStyle, paused
     }
 
     init() {}
@@ -162,26 +171,26 @@ final class GraphicsSettings: Codable {
             smokeTrailLength = 0.60
             lowPowerMode = false
         case .high:
-            targetFPS = 60
+            targetFPS = 120
             renderScale = 1.0
             textureQuality = 1.0
             shadowQuality = 2
-            shadowIntensity = 0.52
+            shadowIntensity = 0.80
             contactShadows = true
             ambientOcclusion = true
             ssaoEnabled = false
-            aoIntensity = 0.68
-            reflectionQuality = 1.0
-            clearcoatIntensity = 1.0
+            aoIntensity = 0.76
+            reflectionQuality = 0.72
+            clearcoatIntensity = 1.15
             antiAliasing = .msaa4x
-            lightingIntensity = 0.96
-            exposure = 0.0
+            lightingIntensity = 0.94
+            exposure = -0.05
             bloomEnabled = false
             motionBlurEnabled = false
             exhaustSmokeEnabled = true
             smokeOpacity = 0.13
-            smokeLifetime = 0.58
-            smokeTrailLength = 0.70
+            smokeLifetime = 0.52
+            smokeTrailLength = 0.62
             lowPowerMode = false
         case .ultra:
             targetFPS = 120
@@ -218,14 +227,15 @@ final class GraphicsSettings: Codable {
         onChange?()
     }
 
-    func effectiveFPS(isParked: Bool, systemLowPower: Bool) -> Int {
+    func effectiveFPS(isParked: Bool, systemLowPower: Bool, displayMaxFPS: Int = 120) -> Int {
+        let cap = max(30, min(targetFPS, displayMaxFPS))
         if lowPowerMode || systemLowPower {
-            return isParked ? 10 : min(targetFPS, 30)
+            return isParked ? 10 : min(cap, 30)
         }
         if isParked {
-            return min(targetFPS, 15)
+            return min(cap, 15)
         }
-        return targetFPS
+        return cap
     }
 
     func effectiveShadowMapSize() -> Int {

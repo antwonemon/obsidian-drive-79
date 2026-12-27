@@ -26,7 +26,13 @@ struct FrameUniforms {
     var bloomEnabled: Float
     var motionBlurEnabled: Float
     var aaMode: Float
+    var sideDecalEnabled: Float
+    var stylizedLook: Float
+    var windowTint: Float
+    var hopHeight: Float
     var _pad0: Float
+    var _pad1: Float
+    var _pad2: Float
     var invResolution: SIMD2<Float>
     var carVelocityScreen: SIMD2<Float>
     var wheelPos0: SIMD4<Float>
@@ -92,7 +98,57 @@ final class PorscheRenderer: NSObject, MTKViewDelegate {
     private var currentMSAA: Int = 1
 
     private var particleBuffer: MTLBuffer
+    private var decalTex: MTLTexture
     private var prevViewProj = matrix_identity_float4x4
+
+    // Generate crisp high-res vintage Porsche factory side-stripe + "PORSCHE" lettering decal via CoreGraphics
+    private static func makePorscheSideDecal(device: MTLDevice) -> MTLTexture {
+        let w = 1024, h = 160
+        let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
+        let ctx = CGContext(
+            data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+            space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )!
+        ctx.clear(CGRect(x: 0, y: 0, width: w, height: h))
+        // Crisp opaque white alpha mask; Shader tints it to vintage silver-cream on dark paint / obsidian on light paint!
+        ctx.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
+
+        // Iconic vintage 1970s upper & lower thin Carrera/SC horizontal pin-stripes
+        ctx.fill(CGRect(x: 10, y: 18, width: w - 20, height: 14))
+        ctx.fill(CGRect(x: 10, y: h - 32, width: w - 20, height: 14))
+
+        // Bold wide geometric spaced "P O R S C H E" factory block lettering
+        let text = "PORSCHE"
+        let font = CTFontCreateWithName("HelveticaNeue-CondensedBlack" as CFString, 96, nil)
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: NSColor.white,
+            .kern: 24.0
+        ]
+        let attrStr = NSAttributedString(string: text, attributes: attrs)
+        let line = CTLineCreateWithAttributedString(attrStr)
+        let bounds = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+
+        ctx.saveGState()
+        // Slightly widen horizontally to capture the classic unmistakable Porsche stretched logotype!
+        let scaleX: CGFloat = 1.24
+        let drawW = bounds.width * scaleX
+        let startX = (CGFloat(w) - drawW) * 0.5 - bounds.origin.x * scaleX
+        let startY = (CGFloat(h) - bounds.height) * 0.5 - bounds.origin.y
+        ctx.translateBy(x: startX, y: startY)
+        ctx.scaleBy(x: scaleX, y: 1.0)
+        ctx.textPosition = .zero
+        CTLineDraw(line, ctx)
+        ctx.restoreGState()
+
+        let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: w, height: h, mipmapped: false)
+        desc.usage = [.shaderRead]
+        let tex = device.makeTexture(descriptor: desc)!
+        if let data = ctx.data {
+            tex.replace(region: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0, withBytes: data, bytesPerRow: w * 4)
+        }
+        return tex
+    }
 
     // Optional camera override for multi-angle inspection & verification renders
     var overrideCameraEye: SIMD3<Float>?
@@ -190,6 +246,7 @@ final class PorscheRenderer: NSObject, MTKViewDelegate {
         self.dummyShadowTex = device.makeTexture(descriptor: dDesc)!
 
         self.particleBuffer = device.makeBuffer(length: MemoryLayout<ParticleInstance>.stride * 64, options: .storageModeShared)!
+        self.decalTex = Self.makePorscheSideDecal(device: device)
         super.init()
     }
 
@@ -286,8 +343,9 @@ final class PorscheRenderer: NSObject, MTKViewDelegate {
             eye = ovEye
             target = ovTgt
         } else {
-            eye = SIMD3<Float>(0.0, 2.35, 8.85)
-            target = SIMD3<Float>(0.0, 0.56, 0.0)
+            // Roomy framed camera so the Porsche sits grounded near bottom and has clean sky headroom for cartoon hop!
+            eye = SIMD3<Float>(0.0, 2.35, 10.6)
+            target = SIMD3<Float>(0.0, 1.08, 0.0)
         }
         let viewM = float4x4.lookAt(eye: eye, target: target, up: SIMD3<Float>(0, 1, 0))
         let projM: float4x4
@@ -340,7 +398,11 @@ final class PorscheRenderer: NSObject, MTKViewDelegate {
             bloomEnabled: settings.bloomEnabled ? 1.0 : 0.0,
             motionBlurEnabled: settings.motionBlurEnabled ? 1.0 : 0.0,
             aaMode: settings.antiAliasing == .fxaa ? 1.0 : (useMSAA ? 2.0 : 0.0),
-            _pad0: 0,
+            sideDecalEnabled: settings.sideDecalEnabled ? 1.0 : 0.0,
+            stylizedLook: settings.stylizedLook ? 1.0 : 0.0,
+            windowTint: settings.windowTint,
+            hopHeight: rig.hopHeight,
+            _pad0: 0, _pad1: 0, _pad2: 0,
             invResolution: SIMD2<Float>(1.0 / Float(rtW), 1.0 / Float(rtH)),
             carVelocityScreen: rig.screenVelocity,
             wheelPos0: worldWheel(0),
@@ -428,6 +490,7 @@ final class PorscheRenderer: NSObject, MTKViewDelegate {
             enc.setFragmentTexture(ibl.irradianceCube, index: 1)
             enc.setFragmentTexture(ibl.brdfLUT, index: 2)
             enc.setFragmentTexture(activeShadowTex, index: 3)
+            enc.setFragmentTexture(decalTex, index: 4)
 
             for (i, m) in model.meshes.enumerated() where !m.isGlass {
                 var ou = objUniformsList[i]

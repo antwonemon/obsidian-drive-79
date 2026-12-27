@@ -42,9 +42,10 @@ final class OverlayController: NSObject, NSApplicationDelegate {
         }
         self.renderer = r
 
-        let panelSize = computePanelSize()
+        let panelW = computePanelWidth()
+        let panelH = computePanelHeight()
         panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: panelSize, height: panelSize),
+            contentRect: NSRect(x: 0, y: 0, width: panelW, height: panelH),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
@@ -58,14 +59,14 @@ final class OverlayController: NSObject, NSApplicationDelegate {
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
 
-        mtkView = MTKView(frame: NSRect(x: 0, y: 0, width: panelSize, height: panelSize), device: device)
+        mtkView = MTKView(frame: NSRect(x: 0, y: 0, width: panelW, height: panelH), device: device)
         mtkView.delegate = renderer
         mtkView.clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
         mtkView.colorPixelFormat = .bgra8Unorm
         mtkView.framebufferOnly = false
         mtkView.isPaused = false
         mtkView.enableSetNeedsDisplay = false
-        mtkView.preferredFramesPerSecond = settings.effectiveFPS(isParked: false, systemLowPower: ProcessInfo.processInfo.isLowPowerModeEnabled)
+        mtkView.preferredFramesPerSecond = currentDesiredFPS()
         mtkView.layer?.isOpaque = false
         if let ml = mtkView.layer as? CAMetalLayer {
             ml.isOpaque = false
@@ -80,9 +81,10 @@ final class OverlayController: NSObject, NSApplicationDelegate {
             DispatchQueue.main.async { self?.applySettingsChange() }
         }
 
-        // Start update loop at highest active cadence (adaptive sleep when hidden!)
-        startTimer(fps: 60)
-        // Observe app activation for instantaneous hide/show when switching away from VS Code
+        // Start animation cadence synced to ProMotion / native display max refresh rate!
+        let maxFPS = activeDisplayMaxFPS()
+        startTimer(fps: maxFPS)
+        // Observe app activation, power state, and monitor reconfiguration (hotplug / scaling / ProMotion!)
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(frontmostChanged),
             name: NSWorkspace.didActivateApplicationNotification, object: nil
@@ -91,11 +93,44 @@ final class OverlayController: NSObject, NSApplicationDelegate {
             self, selector: #selector(powerStateChanged),
             name: NSNotification.Name.NSProcessInfoPowerStateDidChange, object: nil
         )
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(screenConfigChanged),
+            name: NSApplication.didChangeScreenParametersNotification, object: nil
+        )
     }
 
-    private func computePanelSize() -> CGFloat {
-        // Leave generous room around car for angled perspective, soft ground shadows, and faint exhaust vapor!
-        return CGFloat(max(180, settings.vehicleSize * 1.95))
+    private func computePanelWidth() -> CGFloat {
+        // Generous horizontal room for midair 180° spin & subtle exhaust vapor
+        return CGFloat(max(150, settings.vehicleSize * 2.15))
+    }
+
+    private func computePanelHeight() -> CGFloat {
+        // Extra vertical headroom so the playful cartoon hop fits smoothly with zero clipping!
+        return CGFloat(max(165, settings.vehicleSize * 2.25))
+    }
+
+    private func activeDisplay() -> NSScreen? {
+        if let r = targetRect, let s = NSScreen.screens.first(where: { $0.frame.intersects(r) }) {
+            return s
+        }
+        return NSScreen.screens.first(where: { $0.frame.contains(rig.worldCenter) }) ?? NSScreen.main ?? NSScreen.screens.first
+    }
+
+    private func activeDisplayMaxFPS() -> Int {
+        return max(30, activeDisplay()?.maximumFramesPerSecond ?? 60)
+    }
+
+    private func currentDesiredFPS() -> Int {
+        return settings.effectiveFPS(
+            isParked: rig.isParked,
+            systemLowPower: ProcessInfo.processInfo.isLowPowerModeEnabled,
+            displayMaxFPS: activeDisplayMaxFPS()
+        )
+    }
+
+    @objc private func screenConfigChanged() {
+        applySettingsChange()
+        startTimer(fps: activeDisplayMaxFPS())
     }
 
     private func setupStatusBarMenu() {
@@ -142,11 +177,11 @@ final class OverlayController: NSObject, NSApplicationDelegate {
     }
 
     private func applySettingsChange() {
-        let size = computePanelSize()
-        panel.setContentSize(NSSize(width: size, height: size))
-        mtkView.setFrameSize(NSSize(width: size, height: size))
-        let fps = settings.effectiveFPS(isParked: rig.isParked, systemLowPower: ProcessInfo.processInfo.isLowPowerModeEnabled)
-        mtkView.preferredFramesPerSecond = fps
+        let w = computePanelWidth()
+        let h = computePanelHeight()
+        panel.setContentSize(NSSize(width: w, height: h))
+        mtkView.setFrameSize(NSSize(width: w, height: h))
+        mtkView.preferredFramesPerSecond = currentDesiredFPS()
     }
 
     @objc private func frontmostChanged() {
@@ -242,22 +277,38 @@ final class OverlayController: NSObject, NSApplicationDelegate {
 
     private func updateTick() {
         let now = ProcessInfo.processInfo.systemUptime
-        let dt = Float(min(max(now - lastTickTime, 0.001), 0.1))
+        let dt = Float(min(max(now - lastTickTime, 0.0005), 0.05))
         lastTickTime = now
         tickCount += 1
 
-        // Query Core Graphics window bounds at ~10 Hz (low overhead!)
-        if tickCount % 6 == 1 || targetRect == nil {
-            targetRect = findVSCodeWindow()
+        // Query Core Graphics window bounds occasionally (used for Window Perimeter mode or hideWhenInactive)
+        if settings.driveStyle == .windowPerimeter || settings.hideWhenInactive {
+            if tickCount % 6 == 1 || targetRect == nil {
+                targetRect = findVSCodeWindow()
+            }
+        } else {
+            targetRect = nil
         }
 
-        guard let winRect = targetRect else {
+        // Determine visibility
+        let visibleFrame = activeDisplay()?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1512, height: 944)
+        let shouldHide: Bool
+        if settings.driveStyle == .windowPerimeter {
+            shouldHide = (targetRect == nil)
+        } else if settings.hideWhenInactive {
+            let targetBundleIDs: Set<String> = ["com.microsoft.VSCode", "com.microsoft.VSCodeInsiders"]
+            shouldHide = !targetBundleIDs.contains(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "")
+        } else {
+            shouldHide = false
+        }
+
+        if shouldHide {
             if isOverlayVisible {
                 panel.orderOut(nil)
                 mtkView.isPaused = true // Complete GPU suspension when hidden!
                 isOverlayVisible = false
             }
-            statusLineItem.title = "Waiting for VS Code"
+            statusLineItem.title = settings.driveStyle == .windowPerimeter ? "Waiting for VS Code" : "Hidden (Inactive)"
             return
         }
 
@@ -272,25 +323,30 @@ final class OverlayController: NSObject, NSApplicationDelegate {
             statusLineItem.title = busy ? "Driving (OpenCode Active)" : "Parked (OpenCode Idle)"
         } else {
             shouldDrive = true
-            statusLineItem.title = "Driving • \(settings.preset.rawValue) (\(mtkView.preferredFramesPerSecond) FPS)"
+            let modeTag = settings.driveStyle == .screenPatrol ? "Patrol" : "Perimeter"
+            statusLineItem.title = "\(modeTag) • \(mtkView.preferredFramesPerSecond) FPS (\(activeDisplayMaxFPS())Hz)"
         }
 
-        // Advance kinematic 3D rig
-        rig.update(dt: dt, targetRect: winRect, shouldDrive: shouldDrive, settings: settings, exhaustLocalAnchor: renderer.model.exhaustAnchor)
+        // Advance kinematic 3D rig (frame-rate independent!)
+        if settings.driveStyle == .screenPatrol {
+            rig.updatePatrol(dt: dt, screenVisibleFrame: visibleFrame, shouldDrive: shouldDrive, settings: settings, exhaustLocalAnchor: renderer.model.exhaustAnchor)
+        } else if let winRect = targetRect {
+            rig.update(dt: dt, targetRect: winRect, shouldDrive: shouldDrive, settings: settings, exhaustLocalAnchor: renderer.model.exhaustAnchor)
+        }
 
-        // Clamp panel safely inside the active display's visibleFrame (respects menu bar, notch & Vorssaint!)
+        // Clamp panel safely inside the active display's visibleFrame (respects menu bar, Dock, notch & Vorssaint!)
         var p = rig.worldCenter
-        let panelSize = panel.frame.width
-        let halfPad: CGFloat = panelSize * 0.24
-        if let screen = NSScreen.screens.first(where: { $0.frame.intersects(winRect) }) ?? NSScreen.main {
-            let vf = screen.visibleFrame
-            p.x = min(max(p.x, vf.minX + halfPad), vf.maxX - halfPad)
-            p.y = min(max(p.y, vf.minY + halfPad), vf.maxY - halfPad)
-        }
-        panel.setFrameOrigin(NSPoint(x: p.x - panelSize * 0.5, y: p.y - panelSize * 0.5))
+        let panelW = panel.frame.width
+        let panelH = panel.frame.height
+        let padX: CGFloat = panelW * 0.24
+        let padBottom: CGFloat = panelH * 0.22
+        let padTop: CGFloat = panelH * 0.42
+        p.x = min(max(p.x, visibleFrame.minX + padX), visibleFrame.maxX - padX)
+        p.y = min(max(p.y, visibleFrame.minY + padBottom), visibleFrame.maxY - padTop)
+        panel.setFrameOrigin(NSPoint(x: p.x - panelW * 0.5, y: p.y - panelH * 0.28))
 
-        // Adaptive FPS (drops when parked or in Low Power Mode)
-        let desiredFPS = settings.effectiveFPS(isParked: rig.isParked, systemLowPower: ProcessInfo.processInfo.isLowPowerModeEnabled)
+        // Adaptive ProMotion FPS (targets 120 on ProMotion, drops when parked or in Low Power Mode)
+        let desiredFPS = currentDesiredFPS()
         if mtkView.preferredFramesPerSecond != desiredFPS {
             mtkView.preferredFramesPerSecond = desiredFPS
         }

@@ -81,11 +81,12 @@ func runVerifyRenderAndBenchmark(outDir: String) {
     let shots: [(String, SIMD3<Float>, SIMD3<Float>, Bool)] = [
         ("metal_front_34.png", SIMD3<Float>( 4.3, 1.55,  3.7), SIMD3<Float>( 0.05, 0.54, 0.0), true),
         ("metal_rear_34.png",  SIMD3<Float>(-4.3, 1.55,  3.5), SIMD3<Float>(-0.05, 0.56, 0.0), true),
-        ("metal_side.png",     SIMD3<Float>( 0.0, 0.96,  6.2), SIMD3<Float>( 0.0,  0.56, 0.0), true),
+        ("metal_side.png",     SIMD3<Float>( 0.0, 0.90,  5.6), SIMD3<Float>( 0.0,  0.54, 0.0), true),
+        ("metal_side_left.png",SIMD3<Float>( 0.0, 0.90, -5.6), SIMD3<Float>( 0.0,  0.54, 0.0), true),
         ("metal_front.png",    SIMD3<Float>( 5.6, 0.92,  0.0), SIMD3<Float>( 0.0,  0.54, 0.0), true),
         ("metal_rear.png",     SIMD3<Float>(-5.6, 0.96,  0.0), SIMD3<Float>( 0.0,  0.56, 0.0), true),
-        ("metal_overlay_cam.png", SIMD3<Float>(0.0, 2.35, 8.85), SIMD3<Float>(0.0, 0.56, 0.0), false),
-        ("metal_overlay_dark.png", SIMD3<Float>(0.0, 2.35, 8.85), SIMD3<Float>(0.0, 0.56, 0.0), true),
+        ("metal_overlay_cam.png", SIMD3<Float>(0.0, 2.35, 10.6), SIMD3<Float>(0.0, 1.08, 0.0), false),
+        ("metal_overlay_dark.png", SIMD3<Float>(0.0, 2.35, 10.6), SIMD3<Float>(0.0, 1.08, 0.0), true),
     ]
 
     for (name, eye, tgt, darkBG) in shots {
@@ -220,6 +221,78 @@ func runVerifyRenderAndBenchmark(outDir: String) {
     }
     let dSmoke = meanDiff(renderRearWithSmoke(true), renderRearWithSmoke(false))
     print(String(format: "  %-28@ diff=%.4f  %@", "Exhaust Smoke Off" as NSString, dSmoke, dSmoke > 0.001 ? "PASS" : "CHECK"))
+    // Test new v0.3.1 playful horizontal Screen Patrol turnaround sequence on BOTH left & right monitor edges!
+    print("=== TURNAROUND STATE MACHINE TEST (BOTH EDGES) ===")
+    let patrolRig = VehicleRig()
+    let testScreen = CGRect(x: 0, y: 0, width: 640, height: 400)
+    var seenPhasesRight = Set<TurnaroundPhase>()
+    var seenPhasesLeft = Set<TurnaroundPhase>()
+    var rightTurned = false
+    var leftTurned = false
+    let dt120: Float = 1.0 / 120.0
+    for _ in 0..<2400 {
+        let prevDir = patrolRig.patrolDirection
+        patrolRig.updatePatrol(dt: dt120, screenVisibleFrame: testScreen, shouldDrive: true, settings: settings, exhaustLocalAnchor: renderer.model.exhaustAnchor)
+        if !rightTurned {
+            seenPhasesRight.insert(patrolRig.turnaroundPhase)
+            if prevDir > 0 && patrolRig.patrolDirection < 0 { rightTurned = true }
+        } else if !leftTurned {
+            seenPhasesLeft.insert(patrolRig.turnaroundPhase)
+            if prevDir < 0 && patrolRig.patrolDirection > 0 { leftTurned = true }
+        }
+        if rightTurned && leftTurned { break }
+    }
+    print("  Right edge flip: \(rightTurned ? "PASS" : "FAIL") phases=\(seenPhasesRight.map(\.rawValue).sorted())")
+    print("  Left edge flip:  \(leftTurned ? "PASS" : "FAIL") phases=\(seenPhasesLeft.map(\.rawValue).sorted())")
+    let maxScreenFPS = NSScreen.main?.maximumFramesPerSecond ?? 60
+    print("  Display ProMotion maxFPS: \(maxScreenFPS) Hz | backingScale: \(NSScreen.main?.backingScaleFactor ?? 1)x | effectiveFPS(High): \(settings.effectiveFPS(isParked: false, systemLowPower: false, displayMaxFPS: maxScreenFPS))")
+
+    // Capture 4-stage playful turnaround storyboard from live Metal overlay camera!
+    let turnRig = VehicleRig()
+    turnRig.patrolInitialized = true
+    let turnRenderer = PorscheRenderer(
+        device: device,
+        modelURL: resURL.appendingPathComponent("porsche911sc.od3d"),
+        shaderURL: resURL.appendingPathComponent("Shaders.metal"),
+        settings: settings,
+        rig: turnRig
+    )!
+    let storyFrames: [(String, Float, Float, Float, Float, Float)] = [
+        // (name, yaw, hopHeight, squashY, stretchXZ, pitch)
+        ("turn_0_cruise.png",      0.0, 0.00, 1.00, 1.00,  0.00),
+        ("turn_1_bump.png",        0.0, 0.00, 0.78, 1.13, -0.11),
+        ("turn_2_hop_spin.png",    Float.pi * 0.52, 1.22, 1.06, 0.96, 0.08),
+        ("turn_3_land_bounce.png", Float.pi, 0.00, 0.83, 1.10,  0.05),
+    ]
+    for (fname, yw, hop, sy, sxz, pit) in storyFrames {
+        turnRig.carYaw = yw
+        turnRig.hopHeight = hop
+        turnRig.squashY = sy
+        turnRig.stretchXZ = sxz
+        turnRig.bodyPitch = pit
+        turnRig.suspensionBob = (sy < 0.9) ? -0.09 : 0.0
+        turnRig.brakingAmount = (fname.contains("bump")) ? 1.0 : 0.0
+        turnRenderer.overrideCameraEye = nil
+        turnRenderer.overrideCameraTarget = nil
+        turnRenderer.overrideCarYaw = nil
+        let cb = turnRenderer.commandQueue.makeCommandBuffer()!
+        turnRenderer.renderFrame(commandBuffer: cb, outputTexture: outTex, baseWidth: w, baseHeight: h)
+        cb.commit(); cb.waitUntilCompleted()
+        saveTexturePNG(outTex, to: URL(fileURLWithPath: outDir).appendingPathComponent(fname), compositeOverDarkBG: true)
+        print("Saved \(fname)")
+    }
+
+    // Verify new visual toggles (side decal, window tint, stylized look)
+    let decalTests: [(String, (GraphicsSettings) -> Void)] = [
+        ("Side Decal Off",     { $0.sideDecalEnabled = false }),
+        ("Window Tint Light",  { $0.windowTint = 0.2 }),
+        ("Stylized Look Off",  { $0.stylizedLook = false }),
+    ]
+    for (label, fn) in decalTests {
+        let px = renderSnapshot(fn)
+        let d = meanDiff(base, px)
+        print(String(format: "  %-28@ diff=%.4f  %@", label as NSString, d, d > 0.001 ? "PASS" : "CHECK"))
+    }
     exit(0)
 }
 

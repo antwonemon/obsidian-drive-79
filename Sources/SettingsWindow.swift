@@ -177,6 +177,11 @@ struct SettingsRootView: View {
                 }
             }
             sliderRow("Metallic Flake", value: binding(\.paintMetallic), range: 0...1.0, format: "%.0f%%", scale: 100)
+            sliderRow("Window Tint", value: binding(\.windowTint), range: 0.2...1.0, format: "%.0f%%", scale: 100)
+            HStack(spacing: 20) {
+                Toggle("PORSCHE Side Decal", isOn: binding(\.sideDecalEnabled))
+                Toggle("Playful Stylized Look", isOn: binding(\.stylizedLook))
+            }
             sliderRow("Clearcoat Intensity", value: binding(\.clearcoatIntensity), range: 0...1.5, format: "%.0f%%", scale: 100)
             sliderRow("Reflection Quality", value: binding(\.reflectionQuality), range: 0.25...1.5, format: "%.0f%%", scale: 100)
             sliderRow("Lighting Intensity", value: binding(\.lightingIntensity), range: 0.4...2.0, format: "%.2f")
@@ -226,8 +231,19 @@ struct SettingsRootView: View {
 
     private var vehicleAndBehaviorCard: some View {
         cardBox(title: "Vehicle & OpenCode Integration") {
-            sliderRow("Vehicle Size", value: binding(\.vehicleSize), range: 90...220, format: "%.0f pt")
-            sliderRow("Driving Speed", value: binding(\.vehicleSpeed), range: 20...220, format: "%.0f pt/s")
+            HStack {
+                Text("Driving Style").font(.system(size: 12)).foregroundColor(.white.opacity(0.9))
+                Spacer()
+                Picker("", selection: binding(\.driveStyle)) {
+                    ForEach(DriveStyle.allCases, id: \.self) { m in
+                        Text(m.rawValue).tag(m)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 240)
+            }
+            sliderRow("Vehicle Size", value: binding(\.vehicleSize), range: 48...180, format: "%.0f pt")
+            sliderRow("Driving Speed", value: binding(\.vehicleSpeed), range: 20...240, format: "%.0f pt/s")
             HStack(spacing: 20) {
                 Toggle("Headlights", isOn: binding(\.headlightsOn))
                 Toggle("Brake Lights", isOn: binding(\.brakeLightsEnabled))
