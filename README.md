@@ -1,11 +1,12 @@
-# Obsidian Drive '79 (v0.3.1)
+# Obsidian Drive '79 (v0.4.0)
 
-Native macOS desktop companion featuring a charming, miniature, glossy **3D 1979 Porsche 911 SC Coupé** powered by **Apple Metal** and **ProMotion 120 FPS** transparent overlay rendering.
+Native macOS desktop companion featuring a razor-sharp, charming miniature **1979 Porsche 911 SC Coupé** driving smoothly along the bottom edge of your screen at up to **120 FPS ProMotion**.
 
 ## Highlights
-- **Miniature Stylized 1979 Porsche 911 SC Coupé** (`72 pt` default, adjustable `48–180 pt`): Deep Steel Blue Metallic paint with subtle glossy reflections, dark smoked tinted windows, darker rich contact shadows, classic vintage **`PORSCHE` lower-side lettering decal** on both doors, circular H4 chrome headlights, impact bumpers with rubber bellows, split rear strip, 13-slat engine grille, red rear reflector bar, single left exhaust pipe, and forged 5-petal Fuchs alloy wheels.
-- **Playful Horizontal Screen Patrol + Edge Turnaround** (default): Drives smoothly left and right across the visible screen; at both edges it gently bumps with suspension compression, performs a small cartoon hop, spins 180° in midair (while the grounded shadow softens below), lands with a damped suspension bounce, and accelerates smoothly back across. Classic **Window Perimeter** mode remains selectable in Settings.
-- **ProMotion 120 FPS & Low Overhead**: Automatically detects `NSScreen.maximumFramesPerSecond` (`120 Hz` on ProMotion Liquid Retina XDR, auto-fallback on 60 Hz displays), `0.134 ms` avg GPU frame time on **High** (`MSAA 4×`, `1024` shadow map), pauses rendering completely when hidden, and tracks monitor scaling/hotplugging cleanly.
+- **Razor-Sharp Illustrated Cartoon Style** (default, infinite Retina vector resolution — zero pixelation at any size from `24 pt` to `140 pt`): smooth rounded outlines, chunky 5-petal Fuchs wheels, deep saturated cel-shaded paint, dark smoked tinted glass with comic sheen slashes, crisp un-mirrored **`PORSCHE` side lettering**, darker soft grounded shadow, and subtle tailpipe vapor puffs.
+- **Miniature Bottom-Edge Positioning**: Defaults to **`38 pt`** (`verticalOffset = 4 pt`) with real-time **Vehicle Size** (`24–140 pt`) and **Vertical Offset** (`-6` to `120 pt`) sliders. Automatically tracks visible **and auto-hidden** macOS Dock positions with smooth easing.
+- **Animated White Road Line**: Thin rounded-cap translucent white line fades smoothly in ahead of the car and out behind it, reversing direction automatically and staying grounded during midair hops (`Animated Road Line` toggle in Settings / `911` menu).
+- **Playful Edge Turnaround + ProMotion 120 FPS**: Driven by native `NSView.displayLink` targeting `120 Hz` on ProMotion displays (`0.187 ms/frame` @ `38 pt` 2× Retina, ~2.2% of budget) with automatic fallback on 60 Hz monitors. Full **3D Metal PBR** mode remains selectable anytime in Settings or `911` menu → **Toggle Cartoon / 3D Mode**.
 
 ## Build & Install
 Requires Xcode or Command Line Tools (macOS 14+).

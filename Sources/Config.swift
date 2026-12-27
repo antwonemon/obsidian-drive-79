@@ -31,6 +31,11 @@ enum DriveStyle: String, CaseIterable, Codable {
     case windowPerimeter = "Window Perimeter"
 }
 
+enum RenderStyle: String, CaseIterable, Codable {
+    case cartoon = "Illustrated Cartoon"
+    case metal3D = "3D Metal PBR"
+}
+
 // MARK: - Authentic Porsche 1979 G-Series Paint Colors
 struct PaintSwatch: Identifiable, Equatable {
     let id: String
@@ -61,34 +66,36 @@ struct PaintSwatch: Identifiable, Equatable {
 
 // MARK: - Complete User-Configurable Graphics & App Settings
 final class GraphicsSettings: Codable {
-    static let defaultsKey = "local.obsidian.drive79.settings.v4"
+    static let defaultsKey = "local.obsidian.drive79.settings.v5"
     var onChange: (() -> Void)?
 
-    // Preset
+    // Preset & Renderer Style
     var preset: GraphicsPreset = .high
+    var renderStyle: RenderStyle = .cartoon     // Razor-sharp vector cartoon default (3D Metal PBR preserved!)
 
     // Rendering & Quality
     var targetFPS: Int = 120                    // ProMotion 120 target (auto-clamps to display native max!)
     var renderScale: Float = 1.0                // 0.5 .. 1.5 (relative to Retina backing)
     var textureQuality: Float = 1.0             // 0.5 .. 1.0
     var shadowQuality: Int = 2                  // 0=off, 1=512, 2=1024, 3=2048
-    var shadowIntensity: Float = 0.80           // Darker, richer, more defined shadows
+    var shadowIntensity: Float = 0.86           // Darker, richer, softer cartoon shadows
     var contactShadows: Bool = true
     var ambientOcclusion: Bool = true
     var ssaoEnabled: Bool = false
-    var aoIntensity: Float = 0.76               // Richer recessed shadow definition
-    var reflectionQuality: Float = 0.72         // Subtle glossy reflections (avoids washed-out glare)
-    var clearcoatIntensity: Float = 1.15        // Crisp miniature toy-gloss clearcoat
+    var aoIntensity: Float = 0.76
+    var reflectionQuality: Float = 0.72
+    var clearcoatIntensity: Float = 1.15
     var antiAliasing: AntiAliasingMode = .msaa4x
-    var lightingIntensity: Float = 0.94         // Deeper richer paint saturation
-    var exposure: Float = -0.05                 // Slightly richer midtones
+    var lightingIntensity: Float = 0.94
+    var exposure: Float = -0.05
     var bloomEnabled: Bool = false
     var motionBlurEnabled: Bool = false
     var cameraMode: CameraMode = .lowPerspective
     var lowPowerMode: Bool = false
     var sideDecalEnabled: Bool = true           // Classic PORSCHE side lettering decal
-    var stylizedLook: Bool = true               // Playful miniature die-cast/cartoon polish
-    var windowTint: Float = 0.84                // Darker, sleeker tinted glass (0.2..1.0)
+    var stylizedLook: Bool = true
+    var windowTint: Float = 0.88                // Dark sleek tinted glass (0.2..1.0)
+    var roadLineEnabled: Bool = true            // Minimal animated fading white road line!
 
     // Exhaust Vapor Particles
     var exhaustSmokeEnabled: Bool = true
@@ -96,9 +103,10 @@ final class GraphicsSettings: Codable {
     var smokeLifetime: Float = 0.52
     var smokeTrailLength: Float = 0.62
 
-    // Vehicle & Driving
-    var vehicleSize: Float = 72                 // Compact subtle miniature desktop accessory (48..180 pt)
-    var vehicleSpeed: Float = 110               // pt/sec smooth desktop cruise
+    // Vehicle & Positioning
+    var vehicleSize: Float = 38                 // ~50% smaller miniature accessory (24..140 pt!)
+    var verticalOffset: Float = 4               // Distance above visible bottom edge / Dock (-6..120 pt)
+    var vehicleSpeed: Float = 96                // pt/sec smooth desktop cruise
     var paintR: Float = 0.14                    // Deep Steel Blue Metallic
     var paintG: Float = 0.27
     var paintB: Float = 0.42
@@ -112,12 +120,12 @@ final class GraphicsSettings: Codable {
     var paused: Bool = false
 
     enum CodingKeys: String, CodingKey {
-        case preset, targetFPS, renderScale, textureQuality, shadowQuality, shadowIntensity
+        case preset, renderStyle, targetFPS, renderScale, textureQuality, shadowQuality, shadowIntensity
         case contactShadows, ambientOcclusion, ssaoEnabled, aoIntensity, reflectionQuality
         case clearcoatIntensity, antiAliasing, lightingIntensity, exposure, bloomEnabled
-        case motionBlurEnabled, cameraMode, lowPowerMode, sideDecalEnabled, stylizedLook, windowTint
+        case motionBlurEnabled, cameraMode, lowPowerMode, sideDecalEnabled, stylizedLook, windowTint, roadLineEnabled
         case exhaustSmokeEnabled, smokeOpacity, smokeLifetime, smokeTrailLength
-        case vehicleSize, vehicleSpeed, paintR, paintG, paintB, paintMetallic
+        case vehicleSize, verticalOffset, vehicleSpeed, paintR, paintG, paintB, paintMetallic
         case headlightsOn, brakeLightsEnabled, reverseMode, hideWhenInactive, activityMode, driveStyle, paused
     }
 

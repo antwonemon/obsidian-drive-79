@@ -97,7 +97,18 @@ struct SettingsRootView: View {
     }
 
     private var presetsCard: some View {
-        cardBox(title: "Graphics Preset") {
+        cardBox(title: "Style & Presets") {
+            HStack {
+                Text("Renderer Style").font(.system(size: 12)).foregroundColor(.white.opacity(0.9))
+                Spacer()
+                Picker("", selection: binding(\.renderStyle)) {
+                    ForEach(RenderStyle.allCases, id: \.self) { m in
+                        Text(m.rawValue).tag(m)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 260)
+            }
             HStack(spacing: 8) {
                 ForEach([GraphicsPreset.low, .medium, .high, .ultra], id: \.self) { p in
                     let active = vm.settings.preset == p
@@ -242,14 +253,16 @@ struct SettingsRootView: View {
                 .pickerStyle(.segmented)
                 .frame(width: 240)
             }
-            sliderRow("Vehicle Size", value: binding(\.vehicleSize), range: 48...180, format: "%.0f pt")
+            sliderRow("Vehicle Size", value: binding(\.vehicleSize), range: 24...140, format: "%.0f pt")
+            sliderRow("Vertical Offset", value: binding(\.verticalOffset), range: -6...120, format: "%.0f pt")
             sliderRow("Driving Speed", value: binding(\.vehicleSpeed), range: 20...240, format: "%.0f pt/s")
-            HStack(spacing: 20) {
+            HStack(spacing: 18) {
+                Toggle("Animated Road Line", isOn: binding(\.roadLineEnabled))
                 Toggle("Headlights", isOn: binding(\.headlightsOn))
                 Toggle("Brake Lights", isOn: binding(\.brakeLightsEnabled))
-                Toggle("Reverse Gear", isOn: binding(\.reverseMode))
             }
             HStack(spacing: 20) {
+                Toggle("Reverse Gear", isOn: binding(\.reverseMode))
                 Toggle("Hide When Inactive", isOn: binding(\.hideWhenInactive))
                 Spacer()
                 Picker("Drive Mode", selection: binding(\.activityMode)) {
@@ -257,7 +270,7 @@ struct SettingsRootView: View {
                         Text(m.rawValue).tag(m)
                     }
                 }
-                .frame(width: 220)
+                .frame(width: 200)
             }
         }
     }

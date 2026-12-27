@@ -148,10 +148,11 @@ final class VehicleRig {
         let dt = min(max(rawDT, 0.0005), 0.05)
         simTime += dt
 
-        let margin = CGFloat(max(44, settings.vehicleSize * 0.62))
+        let margin = CGFloat(max(30, settings.vehicleSize * 0.72))
         let minX = screenVisibleFrame.minX + margin
         let maxX = max(minX + 40, screenVisibleFrame.maxX - margin)
-        let baselineY = screenVisibleFrame.minY + CGFloat(max(28, settings.vehicleSize * 0.42))
+        // Sit snugly right near the bottom edge (above Dock when visible, bezel when auto-hidden!)
+        let baselineY = screenVisibleFrame.minY + CGFloat(settings.verticalOffset)
 
         if !patrolInitialized {
             patrolX = minX + (maxX - minX) * 0.30
@@ -227,51 +228,45 @@ final class VehicleRig {
             }
 
         case .bumpSquash:
-            // Step 1: Gentle comical edge bump & suspension compression!
+            // Step 1: Gentle comical edge bump & subtle suspension compression (non-distracting!)
             phaseTime += dt
-            let dur: Float = 0.16
+            let dur: Float = 0.14
             let t = min(1.0, phaseTime / dur)
-            let s = sin(t * Float.pi) // peaks sharply mid-bump
+            let s = sin(t * Float.pi)
             currentSpeed = 0
             acceleration = 0
             isParked = false
             hopHeight = 0.0
-            squashY = 1.0 - 0.22 * s
-            stretchXZ = 1.0 + 0.13 * s
-            suspensionBob = -0.10 * s
-            bodyPitch = -0.11 * s * patrolDirection // slight nose-dip toward edge
+            squashY = 1.0 - 0.18 * s
+            stretchXZ = 1.0 + 0.11 * s
+            suspensionBob = -0.07 * s
+            bodyPitch = -0.08 * s * patrolDirection
             brakingAmount = settings.brakeLightsEnabled ? 1.0 : 0.0
-            // Tiny gentle nudge into edge and rebound back
-            patrolX = bumpEdgeX + CGFloat(sin(t * Float.pi) * 4.5 * patrolDirection)
+            patrolX = bumpEdgeX + CGFloat(sin(t * Float.pi) * 3.0 * patrolDirection)
             if phaseTime >= dur {
                 turnaroundPhase = .hopSpin
                 phaseTime = 0
             }
 
         case .hopSpin:
-            // Step 2 & 3: Exaggerated joyful cartoon hop + smooth midair 180° turnaround!
+            // Step 2 & 3: Charming restrained cartoon hop + smooth midair 180° turnaround!
             phaseTime += dt
-            let dur: Float = 0.48
+            let dur: Float = 0.44
             let t = min(1.0, phaseTime / dur)
             let hopArc = sin(t * Float.pi)
-            hopHeight = 1.25 * hopArc
-            // Slight rebound drift inward off the edge during midair spin
-            let inwardOffset: CGFloat = CGFloat(easeOutQuad(t) * 18.0)
+            hopHeight = 0.92 * hopArc
+            let inwardOffset: CGFloat = CGFloat(easeOutQuad(t) * 14.0)
             patrolX = bumpEdgeX - CGFloat(patrolDirection) * inwardOffset
 
-            // Stretch upward on launch, tuck slightly at apex, prepare to land
-            let stretchCurve = cos(t * Float.pi * 2.0) * 0.085
-            squashY = 1.0 + stretchCurve + 0.04 * hopArc
-            stretchXZ = 1.0 - (stretchCurve * 0.55)
+            let stretchCurve = cos(t * Float.pi * 2.0) * 0.065
+            squashY = 1.0 + stretchCurve + 0.03 * hopArc
+            stretchXZ = 1.0 - (stretchCurve * 0.52)
             suspensionBob = 0.0
-            // Smooth 180° midair spin
             let spinT = easeInOutCubic(t)
             carYaw = wrapAngle(spinStartYaw + (spinTargetYaw - spinStartYaw) * spinT)
-            // Subtle playful tilt while leaping
-            bodyPitch = sin(t * Float.pi * 2.0) * 0.095
-            bodyRoll = sin(t * Float.pi) * 0.065 * patrolDirection
-            // Kick wheels happily in midair
-            wheelSpin -= dt * 6.5
+            bodyPitch = sin(t * Float.pi * 2.0) * 0.075
+            bodyRoll = sin(t * Float.pi) * 0.055 * patrolDirection
+            wheelSpin -= dt * 6.0
             brakingAmount = 0.0
 
             if phaseTime >= dur {
@@ -283,21 +278,20 @@ final class VehicleRig {
             }
 
         case .landBounce:
-            // Step 4: Damped cartoon suspension bounce on landing!
+            // Step 4: Gentle damped cartoon suspension bounce landing!
             phaseTime += dt
-            let dur: Float = 0.30
+            let dur: Float = 0.26
             let t = min(1.0, phaseTime / dur)
-            let decay = exp(-t * 5.2)
+            let decay = exp(-t * 5.6)
             let osc = sin(t * Float.pi * 3.0)
             hopHeight = 0.0
-            squashY = 1.0 - 0.19 * osc * decay
-            stretchXZ = 1.0 + 0.11 * osc * decay
-            suspensionBob = -0.095 * osc * decay
-            bodyPitch = 0.065 * osc * decay
+            squashY = 1.0 - 0.14 * osc * decay
+            stretchXZ = 1.0 + 0.08 * osc * decay
+            suspensionBob = -0.065 * osc * decay
+            bodyPitch = 0.045 * osc * decay
             bodyRoll = 0.0
-            // Begin accelerating smoothly right out of the bounce settle!
-            let accelBlend = easeOutQuad(max(0.0, (t - 0.35) / 0.65))
-            currentSpeed = shouldDrive ? settings.vehicleSpeed * 0.42 * accelBlend * patrolDirection : 0
+            let accelBlend = easeOutQuad(max(0.0, (t - 0.30) / 0.70))
+            currentSpeed = shouldDrive ? settings.vehicleSpeed * 0.45 * accelBlend * patrolDirection : 0
             patrolX += CGFloat(currentSpeed * dt)
             wheelSpin -= (abs(currentSpeed) * dt) / wheelRadiusPt
             brakingAmount = settings.brakeLightsEnabled ? 0.25 * (1.0 - t) : 0.0

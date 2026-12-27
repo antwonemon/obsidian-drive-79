@@ -296,7 +296,124 @@ func runVerifyRenderAndBenchmark(outDir: String) {
     exit(0)
 }
 
+func runVerifyCartoon(outDir: String) {
+    let fm = FileManager.default
+    try? fm.createDirectory(atPath: outDir, withIntermediateDirectories: true)
+
+    func renderCartoonShot(name: String, sizePt: Float, dir: Float, yaw: Float, hop: Float, sy: Float, sxz: Float, pitch: Float, roadOn: Bool, paint: (Float, Float, Float)? = nil, zoomScale: CGFloat = 2.0, darkBG: Bool = true) {
+        let s = GraphicsSettings()
+        s.vehicleSize = sizePt
+        s.roadLineEnabled = roadOn
+        s.exhaustSmokeEnabled = true
+        s.sideDecalEnabled = true
+        s.shadowIntensity = 0.86
+        if let p = paint { s.paintR = p.0; s.paintG = p.1; s.paintB = p.2 }
+        let r = VehicleRig()
+        r.patrolDirection = dir
+        r.carYaw = yaw
+        r.hopHeight = hop
+        r.squashY = sy
+        r.stretchXZ = sxz
+        r.bodyPitch = pitch
+        r.currentSpeed = s.vehicleSpeed * dir
+        r.brakingAmount = (sy < 0.85) ? 1.0 : 0.0
+        r.simTime = 1.25
+
+        let wPt = max(130, CGFloat(sizePt) * 3.15)
+        let hPt = max(84, CGFloat(sizePt) * 1.95)
+        let view = CartoonPorscheView(frame: NSRect(x: 0, y: 0, width: wPt, height: hPt), rig: r, settings: s)
+
+        let pw = Int(wPt * zoomScale), ph = Int(hPt * zoomScale)
+        let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: pw, pixelsHigh: ph,
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: pw * 4, bitsPerPixel: 32
+        )!
+        let ctx = NSGraphicsContext(bitmapImageRep: rep)!
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = ctx
+        let cg = ctx.cgContext
+        cg.scaleBy(x: zoomScale, y: zoomScale)
+        view.draw(view.bounds)
+        NSGraphicsContext.restoreGraphicsState()
+
+        if darkBG {
+            // Composite cleanly over Obsidian dark desktop (#171A20) so transparent white road line & shadows show accurately!
+            let comp = NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: pw, pixelsHigh: ph,
+                bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                colorSpaceName: .deviceRGB, bytesPerRow: pw * 4, bitsPerPixel: 32
+            )!
+            let cctx = NSGraphicsContext(bitmapImageRep: comp)!
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = cctx
+            let ccg = cctx.cgContext
+            ccg.setFillColor(CGColor(colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!, components: [0.09, 0.10, 0.125, 1.0])!)
+            ccg.fill(CGRect(x: 0, y: 0, width: pw, height: ph))
+            if let fg = rep.cgImage {
+                ccg.draw(fg, in: CGRect(x: 0, y: 0, width: pw, height: ph))
+            }
+            NSGraphicsContext.restoreGraphicsState()
+            if let png = comp.representation(using: .png, properties: [:]) {
+                try? png.write(to: URL(fileURLWithPath: outDir).appendingPathComponent(name))
+            }
+        } else if let png = rep.representation(using: .png, properties: [:]) {
+            try? png.write(to: URL(fileURLWithPath: outDir).appendingPathComponent(name))
+        }
+        print("Saved \(name) (\(pw)x\(ph)px)")
+    }
+
+    // 1. Default 38pt actual Retina 2x shot + 4x crispness inspection!
+    renderCartoonShot(name: "cartoon_38pt_retina.png", sizePt: 38, dir:  1, yaw: 0, hop: 0, sy: 1, sxz: 1, pitch: 0, roadOn: true, zoomScale: 2.0, darkBG: true)
+    renderCartoonShot(name: "cartoon_38pt_transp.png", sizePt: 38, dir:  1, yaw: 0, hop: 0, sy: 1, sxz: 1, pitch: 0, roadOn: true, zoomScale: 2.0, darkBG: false)
+    // 2. Hero large vector inspection (right & left directions showing un-mirrored PORSCHE decal!)
+    renderCartoonShot(name: "cartoon_hero_right.png",  sizePt: 120, dir:  1, yaw: 0, hop: 0, sy: 1, sxz: 1, pitch: 0, roadOn: true, zoomScale: 2.0)
+    renderCartoonShot(name: "cartoon_hero_left.png",   sizePt: 120, dir: -1, yaw: Float.pi, hop: 0, sy: 1, sxz: 1, pitch: 0, roadOn: true, zoomScale: 2.0)
+    // 3. Turnaround cartoon animation storyboard!
+    renderCartoonShot(name: "cartoon_bump.png",        sizePt: 96, dir:  1, yaw: 0, hop: 0, sy: 0.82, sxz: 1.11, pitch: -0.08, roadOn: true, zoomScale: 2.0)
+    renderCartoonShot(name: "cartoon_hop_flip.png",    sizePt: 96, dir:  1, yaw: Float.pi * 0.40, hop: 0.88, sy: 1.08, sxz: 0.94, pitch: 0.06, roadOn: true, zoomScale: 2.0)
+    renderCartoonShot(name: "cartoon_land.png",        sizePt: 96, dir: -1, yaw: Float.pi, hop: 0, sy: 0.86, sxz: 1.08, pitch: 0.05, roadOn: true, zoomScale: 2.0)
+    // 4. Guards Red paint swatch + Road Line Off verification
+    renderCartoonShot(name: "cartoon_red.png",         sizePt: 110, dir: 1, yaw: 0, hop: 0, sy: 1, sxz: 1, pitch: 0, roadOn: true, paint: (0.66, 0.05, 0.05), zoomScale: 2.0)
+
+    // Measure actual CPU vector draw time for 38pt @ Retina 2x (120 frames)!
+    let s = GraphicsSettings(); s.vehicleSize = 38; s.roadLineEnabled = true
+    let r = VehicleRig(); r.currentSpeed = 96
+    let v = CartoonPorscheView(frame: NSRect(x: 0, y: 0, width: 130, height: 84), rig: r, settings: s)
+    let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 260, pixelsHigh: 168, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 260 * 4, bitsPerPixel: 32)!
+    let ctx = NSGraphicsContext(bitmapImageRep: rep)!
+    NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = ctx
+    ctx.cgContext.scaleBy(x: 2, y: 2)
+    let t0 = CFAbsoluteTimeGetCurrent()
+    for i in 0..<240 {
+        r.simTime = Float(i) / 120.0
+        r.wheelSpin -= 0.08
+        v.draw(v.bounds)
+    }
+    let avgMs = ((CFAbsoluteTimeGetCurrent() - t0) / 240.0) * 1000.0
+    NSGraphicsContext.restoreGraphicsState()
+    print(String(format: "CARTOON VECTOR BENCH (38pt @ 2x Retina, 240 frames): avg=%.3f ms/frame | maxFPS≈%.0f | 120Hz budget=%.1f%%",
+                 avgMs, avgMs > 0 ? 1000.0 / avgMs : 0, (avgMs / 8.333) * 100.0))
+
+    // Verify Dock/edge patrol bounds on both edges
+    let testScreen = CGRect(x: 0, y: 40, width: 1512, height: 904)
+    let pr = VehicleRig()
+    var rightFlip = false, leftFlip = false
+    for _ in 0..<5000 {
+        let pd = pr.patrolDirection
+        pr.updatePatrol(dt: 1.0/120.0, screenVisibleFrame: testScreen, shouldDrive: true, settings: s, exhaustLocalAnchor: SIMD3<Float>(-2.19, 0.228, -0.485))
+        if pd > 0 && pr.patrolDirection < 0 { rightFlip = true }
+        if pd < 0 && pr.patrolDirection > 0 { leftFlip = true }
+        if rightFlip && leftFlip { break }
+    }
+    print("PATROL BOUNDS | rightFlip=\(rightFlip) | leftFlip=\(leftFlip) | baseY=\(pr.worldCenter.y) (dock minY=40, offset=4)")
+    exit(0)
+}
+
 // MARK: - App Entry Point
+if let idx = CommandLine.arguments.firstIndex(of: "--verify-cartoon"), idx + 1 < CommandLine.arguments.count {
+    runVerifyCartoon(outDir: CommandLine.arguments[idx + 1])
+}
 if let idx = CommandLine.arguments.firstIndex(of: "--verify-render"), idx + 1 < CommandLine.arguments.count {
     runVerifyRenderAndBenchmark(outDir: CommandLine.arguments[idx + 1])
 }

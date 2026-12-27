@@ -3,25 +3,34 @@ import ApplicationServices
 import MetalKit
 import QuartzCore
 
-/// Native macOS click-through overlay controller tracking the active VS Code window.
-/// Preserves bundle ID, supports multiple displays, Spaces, fullscreen, notch avoidance,
-/// zero focus stealing, and complete rendering suspension when hidden.
+/// Native macOS click-through overlay controller.
+/// Hosts BOTH:
+///  - Illustrated Cartoon renderer (default): infinite-resolution Retina vector artwork + animated fading white road line + 120 Hz CADisplayLink
+///  - 3D Metal PBR renderer (preserved option): full real-time Metal 3D pipeline
+/// Handles auto-hidden & visible macOS Dock seamlessly via cached `visibleFrame` updates + smooth vertical easing.
 final class OverlayController: NSObject, NSApplicationDelegate {
     let settings = GraphicsSettings.load()
     let rig = VehicleRig()
     let openCode = OpenCodeMonitor()
 
     var panel: NSPanel!
+    var containerView: NSView!
+    var cartoonView: CartoonPorscheView!
     var mtkView: MTKView!
     var renderer: PorscheRenderer!
     var statusItem: NSStatusItem!
     var statusLineItem: NSMenuItem!
     var settingsWindowController: SettingsWindowController?
 
-    private var tickTimer: Timer?
+    private var displayLink: CADisplayLink?
+    private var fallbackTimer: Timer?
     private var lastTickTime: TimeInterval = ProcessInfo.processInfo.systemUptime
+    private var lastDockCheck: TimeInterval = 0
     private var tickCount: Int = 0
     private var targetRect: CGRect?
+    private var cachedVisibleFrame: CGRect = CGRect(x: 0, y: 0, width: 1512, height: 944)
+    private var smoothedBaseY: CGFloat = 0
+    private var hasSmoothedY: Bool = false
     private var isOverlayVisible: Bool = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -59,32 +68,43 @@ final class OverlayController: NSObject, NSApplicationDelegate {
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
 
-        mtkView = MTKView(frame: NSRect(x: 0, y: 0, width: panelW, height: panelH), device: device)
+        containerView = NSView(frame: NSRect(x: 0, y: 0, width: panelW, height: panelH))
+        containerView.wantsLayer = true
+        containerView.layer?.isOpaque = false
+        containerView.layer?.backgroundColor = NSColor.clear.cgColor
+        panel.contentView = containerView
+
+        // 1. Default: Razor-sharp infinite-resolution vector Cartoon Porsche view
+        cartoonView = CartoonPorscheView(frame: containerView.bounds, rig: rig, settings: settings)
+        cartoonView.autoresizingMask = [.width, .height]
+        containerView.addSubview(cartoonView)
+
+        // 2. Preserved: Real-time Metal PBR 3D view
+        mtkView = MTKView(frame: containerView.bounds, device: device)
+        mtkView.autoresizingMask = [.width, .height]
         mtkView.delegate = renderer
         mtkView.clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
         mtkView.colorPixelFormat = .bgra8Unorm
         mtkView.framebufferOnly = false
-        mtkView.isPaused = false
         mtkView.enableSetNeedsDisplay = false
-        mtkView.preferredFramesPerSecond = currentDesiredFPS()
         mtkView.layer?.isOpaque = false
         if let ml = mtkView.layer as? CAMetalLayer {
             ml.isOpaque = false
             ml.pixelFormat = .bgra8Unorm
             ml.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
         }
-        panel.contentView = mtkView
+        containerView.addSubview(mtkView)
 
+        refreshVisibleFrameCache()
+        syncActiveRendererView()
         setupStatusBarMenu()
 
         settings.onChange = { [weak self] in
             DispatchQueue.main.async { self?.applySettingsChange() }
         }
 
-        // Start animation cadence synced to ProMotion / native display max refresh rate!
-        let maxFPS = activeDisplayMaxFPS()
-        startTimer(fps: maxFPS)
-        // Observe app activation, power state, and monitor reconfiguration (hotplug / scaling / ProMotion!)
+        startDisplaySync()
+
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(frontmostChanged),
             name: NSWorkspace.didActivateApplicationNotification, object: nil
@@ -100,13 +120,19 @@ final class OverlayController: NSObject, NSApplicationDelegate {
     }
 
     private func computePanelWidth() -> CGFloat {
-        // Generous horizontal room for midair 180° spin & subtle exhaust vapor
-        return CGFloat(max(150, settings.vehicleSize * 2.15))
+        if settings.renderStyle == .cartoon {
+            // Room for animated white road line ahead & behind + exhaust puffs + midair spin
+            return CGFloat(max(130, settings.vehicleSize * 3.15))
+        }
+        return CGFloat(max(115, settings.vehicleSize * 2.25))
     }
 
     private func computePanelHeight() -> CGFloat {
-        // Extra vertical headroom so the playful cartoon hop fits smoothly with zero clipping!
-        return CGFloat(max(165, settings.vehicleSize * 2.25))
+        if settings.renderStyle == .cartoon {
+            // Compact bottom-hugged panel with clean headroom for playful hop arc!
+            return CGFloat(max(78, settings.vehicleSize * 1.95))
+        }
+        return CGFloat(max(110, settings.vehicleSize * 2.25))
     }
 
     private func activeDisplay() -> NSScreen? {
@@ -128,9 +154,60 @@ final class OverlayController: NSObject, NSApplicationDelegate {
         )
     }
 
+    private func refreshVisibleFrameCache() {
+        if let screen = activeDisplay() {
+            cachedVisibleFrame = screen.visibleFrame
+        }
+    }
+
+    private func syncActiveRendererView() {
+        let isCartoon = (settings.renderStyle == .cartoon)
+        cartoonView.isHidden = !isCartoon
+        mtkView.isHidden = isCartoon
+        if isCartoon {
+            mtkView.isPaused = true
+            cartoonView.updateBackingScale()
+            cartoonView.needsDisplay = true
+        } else {
+            mtkView.preferredFramesPerSecond = currentDesiredFPS()
+            mtkView.isPaused = !isOverlayVisible
+        }
+    }
+
+    private func startDisplaySync() {
+        displayLink?.invalidate()
+        displayLink = nil
+        fallbackTimer?.invalidate()
+        fallbackTimer = nil
+
+        let desired = currentDesiredFPS()
+        if #available(macOS 14.0, *) {
+            let link = containerView.displayLink(target: self, selector: #selector(onDisplayLink(_:)))
+            let minF = Float(max(30, min(60, desired)))
+            let maxF = Float(activeDisplayMaxFPS())
+            let pref = Float(desired)
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: minF, maximum: maxF, preferred: pref)
+            link.add(to: .main, forMode: .common)
+            displayLink = link
+        } else {
+            let interval = 1.0 / Double(max(15, desired))
+            let t = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
+                self?.updateTick()
+            }
+            RunLoop.main.add(t, forMode: .common)
+            fallbackTimer = t
+        }
+    }
+
+    @objc private func onDisplayLink(_ link: CADisplayLink) {
+        updateTick()
+    }
+
     @objc private func screenConfigChanged() {
+        refreshVisibleFrameCache()
+        cartoonView.updateBackingScale()
         applySettingsChange()
-        startTimer(fps: activeDisplayMaxFPS())
+        startDisplaySync()
     }
 
     private func setupStatusBarMenu() {
@@ -141,9 +218,17 @@ final class OverlayController: NSObject, NSApplicationDelegate {
         menu.addItem(statusLineItem)
         menu.addItem(.separator())
 
-        let settingsMI = NSMenuItem(title: "Graphics Settings…", action: #selector(openSettings), keyEquivalent: ",")
+        let settingsMI = NSMenuItem(title: "Settings & Size…", action: #selector(openSettings), keyEquivalent: ",")
         settingsMI.target = self
         menu.addItem(settingsMI)
+
+        let styleMI = NSMenuItem(title: "Toggle Cartoon / 3D Mode", action: #selector(toggleRenderStyle), keyEquivalent: "m")
+        styleMI.target = self
+        menu.addItem(styleMI)
+
+        let roadMI = NSMenuItem(title: "Toggle Road Line", action: #selector(toggleRoadLine), keyEquivalent: "r")
+        roadMI.target = self
+        menu.addItem(roadMI)
 
         let pauseMI = NSMenuItem(title: "Pause / Resume", action: #selector(togglePause), keyEquivalent: " ")
         pauseMI.target = self
@@ -180,12 +265,21 @@ final class OverlayController: NSObject, NSApplicationDelegate {
         let w = computePanelWidth()
         let h = computePanelHeight()
         panel.setContentSize(NSSize(width: w, height: h))
-        mtkView.setFrameSize(NSSize(width: w, height: h))
-        mtkView.preferredFramesPerSecond = currentDesiredFPS()
+        syncActiveRendererView()
+        let desired = currentDesiredFPS()
+        if let link = displayLink {
+            link.preferredFrameRateRange = CAFrameRateRange(
+                minimum: Float(max(15, min(60, desired))),
+                maximum: Float(activeDisplayMaxFPS()),
+                preferred: Float(desired)
+            )
+        }
+        mtkView.preferredFramesPerSecond = desired
     }
 
     @objc private func frontmostChanged() {
         tickCount = 0
+        refreshVisibleFrameCache()
         updateTick()
     }
 
@@ -199,6 +293,18 @@ final class OverlayController: NSObject, NSApplicationDelegate {
         }
         settingsWindowController?.showWindow(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    @objc func toggleRenderStyle() {
+        settings.renderStyle = (settings.renderStyle == .cartoon) ? .metal3D : .cartoon
+        settings.save()
+        applySettingsChange()
+    }
+
+    @objc func toggleRoadLine() {
+        settings.roadLineEnabled.toggle()
+        settings.save()
+        cartoonView.needsDisplay = true
     }
 
     @objc func togglePause() {
@@ -226,18 +332,6 @@ final class OverlayController: NSObject, NSApplicationDelegate {
         NSApp.terminate(nil)
     }
 
-    private func startTimer(fps: Int) {
-        tickTimer?.invalidate()
-        let interval = 1.0 / Double(max(10, fps))
-        tickTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
-            self?.updateTick()
-        }
-        if let t = tickTimer {
-            RunLoop.main.add(t, forMode: .common)
-        }
-    }
-
-    /// Locate active (or visible if `hideWhenInactive == false`) VS Code window in Cocoa bottom-left screen coordinates.
     private func findVSCodeWindow() -> CGRect? {
         let targetBundleIDs: Set<String> = ["com.microsoft.VSCode", "com.microsoft.VSCodeInsiders"]
         let front = NSWorkspace.shared.frontmostApplication
@@ -260,7 +354,6 @@ final class OverlayController: NSObject, NSApplicationDelegate {
             return nil
         }
 
-        // Convert CG top-left origin coordinates to Cocoa bottom-left global origin using main screen maxY
         let primaryMaxY = NSScreen.screens.first?.frame.maxY ?? 0
         for w in windows {
             guard let pid = w[kCGWindowOwnerPID as String] as? Int, targetPIDs.contains(pid),
@@ -281,17 +374,21 @@ final class OverlayController: NSObject, NSApplicationDelegate {
         lastTickTime = now
         tickCount += 1
 
-        // Query Core Graphics window bounds occasionally (used for Window Perimeter mode or hideWhenInactive)
+        // Poll auto-hidden Dock geometry smoothly at ~1.5 Hz outside hot 120 Hz path
+        if now - lastDockCheck > 0.65 {
+            lastDockCheck = now
+            refreshVisibleFrameCache()
+        }
+
         if settings.driveStyle == .windowPerimeter || settings.hideWhenInactive {
-            if tickCount % 6 == 1 || targetRect == nil {
+            if tickCount % 12 == 1 || targetRect == nil {
                 targetRect = findVSCodeWindow()
             }
         } else {
             targetRect = nil
         }
 
-        // Determine visibility
-        let visibleFrame = activeDisplay()?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1512, height: 944)
+        let visibleFrame = cachedVisibleFrame
         let shouldHide: Bool
         if settings.driveStyle == .windowPerimeter {
             shouldHide = (targetRect == nil)
@@ -305,14 +402,13 @@ final class OverlayController: NSObject, NSApplicationDelegate {
         if shouldHide {
             if isOverlayVisible {
                 panel.orderOut(nil)
-                mtkView.isPaused = true // Complete GPU suspension when hidden!
+                mtkView.isPaused = true
                 isOverlayVisible = false
             }
             statusLineItem.title = settings.driveStyle == .windowPerimeter ? "Waiting for VS Code" : "Hidden (Inactive)"
             return
         }
 
-        // Determine driving state (paused, OpenCode activity, or continuous decorative driving)
         let shouldDrive: Bool
         if settings.paused {
             shouldDrive = false
@@ -323,36 +419,47 @@ final class OverlayController: NSObject, NSApplicationDelegate {
             statusLineItem.title = busy ? "Driving (OpenCode Active)" : "Parked (OpenCode Idle)"
         } else {
             shouldDrive = true
-            let modeTag = settings.driveStyle == .screenPatrol ? "Patrol" : "Perimeter"
-            statusLineItem.title = "\(modeTag) • \(mtkView.preferredFramesPerSecond) FPS (\(activeDisplayMaxFPS())Hz)"
+            let styleTag = settings.renderStyle == .cartoon ? "Cartoon" : "3D"
+            statusLineItem.title = "\(styleTag) • \(currentDesiredFPS()) FPS (\(activeDisplayMaxFPS())Hz)"
         }
 
-        // Advance kinematic 3D rig (frame-rate independent!)
         if settings.driveStyle == .screenPatrol {
             rig.updatePatrol(dt: dt, screenVisibleFrame: visibleFrame, shouldDrive: shouldDrive, settings: settings, exhaustLocalAnchor: renderer.model.exhaustAnchor)
         } else if let winRect = targetRect {
             rig.update(dt: dt, targetRect: winRect, shouldDrive: shouldDrive, settings: settings, exhaustLocalAnchor: renderer.model.exhaustAnchor)
         }
 
-        // Clamp panel safely inside the active display's visibleFrame (respects menu bar, Dock, notch & Vorssaint!)
-        var p = rig.worldCenter
+        // Smooth vertical Dock glide (no sudden jump when auto-hide Dock expands/collapses!)
+        let targetBaseY = rig.worldCenter.y
+        if !hasSmoothedY {
+            smoothedBaseY = targetBaseY
+            hasSmoothedY = true
+        } else {
+            smoothedBaseY += (targetBaseY - smoothedBaseY) * min(1.0, CGFloat(dt) * 10.0)
+        }
+
         let panelW = panel.frame.width
         let panelH = panel.frame.height
-        let padX: CGFloat = panelW * 0.24
-        let padBottom: CGFloat = panelH * 0.22
-        let padTop: CGFloat = panelH * 0.42
-        p.x = min(max(p.x, visibleFrame.minX + padX), visibleFrame.maxX - padX)
-        p.y = min(max(p.y, visibleFrame.minY + padBottom), visibleFrame.maxY - padTop)
-        panel.setFrameOrigin(NSPoint(x: p.x - panelW * 0.5, y: p.y - panelH * 0.28))
+        let groundAnchorInPanel: CGFloat = settings.renderStyle == .cartoon
+            ? (14.0 + max(0, CGFloat(settings.vehicleSize) * 0.14))
+            : (panelH * 0.28)
+        let originX = min(max(rig.worldCenter.x - panelW * 0.5, visibleFrame.minX - panelW * 0.15), visibleFrame.maxX - panelW * 0.85)
+        let originY = smoothedBaseY - groundAnchorInPanel
+        panel.setFrameOrigin(NSPoint(x: originX, y: originY))
 
-        // Adaptive ProMotion FPS (targets 120 on ProMotion, drops when parked or in Low Power Mode)
-        let desiredFPS = currentDesiredFPS()
-        if mtkView.preferredFramesPerSecond != desiredFPS {
-            mtkView.preferredFramesPerSecond = desiredFPS
+        if settings.renderStyle == .cartoon {
+            cartoonView.needsDisplay = true
+        } else {
+            let desiredFPS = currentDesiredFPS()
+            if mtkView.preferredFramesPerSecond != desiredFPS {
+                mtkView.preferredFramesPerSecond = desiredFPS
+            }
         }
 
         if !isOverlayVisible {
-            mtkView.isPaused = false
+            if settings.renderStyle == .metal3D {
+                mtkView.isPaused = false
+            }
             panel.orderFrontRegardless()
             isOverlayVisible = true
         }
