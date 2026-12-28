@@ -65,6 +65,7 @@ final class SeasonalEffectView: NSView {
 
     private var currentEffect: SeasonalEffect = .off
     private var cachedSprites: [SeasonalEffect: [CGImage]] = [:]
+    private lazy var sunRaySprite = makeSunRayCGImage()
     private var rngState: UInt64 = 0x5E450179A11
 
     // Car-following smoothed wind momentum (NO cursor!)
@@ -172,9 +173,31 @@ final class SeasonalEffectView: NSView {
 
     func configure(effect rawEffect: SeasonalEffect, size: CGSize) {
         let effect = rawEffect.resolved()
-        let sizeChanged = abs(size.width - lastViewSize.width) > 20 || abs(size.height - lastViewSize.height) > 20
-        lastViewSize = size
+        let previousSize = lastViewSize
+        let sizeChanged = abs(size.width - previousSize.width) > 20 || abs(size.height - previousSize.height) > 20
         guard effect != currentEffect || sizeChanged else { return }
+        lastViewSize = size
+        // Retain the pooled weather state across window resizes. Otherwise a
+        // Space transition makes precipitation and ground buildup vanish.
+        if effect == currentEffect && effect != .off &&
+            previousSize.width >= 10 && previousSize.height >= 10 && size.width >= 10 && size.height >= 10 {
+            let sx = size.width / previousSize.width
+            let sy = size.height / previousSize.height
+            for i in particles.indices {
+                particles[i].x *= sx
+                particles[i].y *= sy
+                if effect == .fog { particles[i].size = max(180, size.width * (0.34 + particles[i].depth * 0.22)) }
+            }
+            for i in accums.indices where accums[i].active { accums[i].x *= sx }
+            for i in splashes.indices where splashes[i].active { splashes[i].x *= sx; splashes[i].y *= sy }
+            if effect == .sun {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                layoutSunRays(size: size)
+                CATransaction.commit()
+            }
+            return
+        }
         currentEffect = effect
 
         CATransaction.begin()
@@ -203,14 +226,7 @@ final class SeasonalEffectView: NSView {
 
         let sprites = spritesFor(effect)
         if effect == .sun {
-            let rayImg = makeSunRayCGImage()
-            for (i, rl) in rayLayers.enumerated() {
-                rl.contents = rayImg
-                rl.isHidden = false
-                let frac = CGFloat(0.24 + CGFloat(i) * 0.28)
-                rl.bounds = CGRect(x: 0, y: 0, width: max(120, size.width * (0.17 + CGFloat(i % 2) * 0.08)), height: size.height * 1.45)
-                rl.position = CGPoint(x: size.width * frac, y: size.height + 24)
-            }
+            layoutSunRays(size: size)
         }
 
         for i in 0..<maxParticles {
@@ -235,6 +251,18 @@ final class SeasonalEffectView: NSView {
         CATransaction.commit()
     }
 
+    private func layoutSunRays(size: CGSize) {
+        for (i, rl) in rayLayers.enumerated() {
+            rl.contents = sunRaySprite
+            rl.isHidden = false
+            let frac = 0.24 + CGFloat(i) * 0.28
+            rl.bounds = CGRect(x: 0, y: 0, width: max(120, size.width * (0.17 + CGFloat(i % 2) * 0.08)), height: size.height * 1.45)
+            rl.position = CGPoint(x: size.width * frac, y: size.height + 24)
+        }
+    }
+
+    var visibleParticleCount: Int { particleLayers.reduce(0) { $0 + ($1.isHidden ? 0 : 1) } }
+
     /// Expose active buildup count for automated verification.
     var activeAccumulationCount: Int {
         accums.reduce(0) { $0 + ($1.active ? 1 : 0) }
@@ -249,19 +277,19 @@ final class SeasonalEffectView: NSView {
 
         switch effect {
         case .snow:
-            p.size = 4.0 + p.depth * 8.0
+            p.size = 3.0 + p.depth * 9.0
             p.vx = (nextRand() - 0.5) * 14.0
             p.vy = -(24.0 + p.depth * 36.0)
             p.spin = (nextRand() - 0.5) * 0.8
             p.angle = nextRand() * CGFloat.pi * 2.0
             p.baseOpacity = Float(0.34 + p.depth * 0.50)
         case .rain:
-            p.size = 16.0 + p.depth * 18.0
+            p.size = 12.0 + p.depth * 29.0
             p.vx = -16.0
             p.vy = -(360.0 + p.depth * 240.0)
             p.spin = 0
             p.angle = 0
-            p.baseOpacity = Float(0.24 + p.depth * 0.36)
+            p.baseOpacity = Float(0.19 + p.depth * 0.48)
         case .fog:
             p.size = max(180, w * (0.34 + p.depth * 0.22))
             p.y = 6 + nextRand() * min(h * 0.26, 120)
@@ -269,7 +297,7 @@ final class SeasonalEffectView: NSView {
             p.vy = 0
             p.spin = 0
             p.angle = 0
-            p.baseOpacity = Float(0.08 + p.depth * 0.07)
+            p.baseOpacity = Float(0.08 + p.depth * 0.12)
         case .sun:
             p.size = 5.0 + p.depth * 9.0
             p.y = nextRand() * h
@@ -533,12 +561,23 @@ final class SeasonalEffectView: NSView {
             } else if effect == .blossoms {
                 let flip = max(0.4, abs(cos(simTime * 2.6 + p.phase)))
                 layer.bounds = CGRect(x: 0, y: 0, width: p.size, height: p.size * 0.72 * flip)
+            } else if effect == .rain {
+                let streak = CGRect(x: 0, y: 0, width: 0.75 + p.depth * 1.65, height: p.size)
+                if layer.bounds != streak { layer.bounds = streak }
+            } else if effect == .fog {
+                let breath = 0.96 + 0.04 * sin(simTime * 0.38 + p.phase)
+                layer.bounds = CGRect(x: 0, y: 0, width: p.size * breath, height: p.size * 0.40)
+            } else {
+                let sprite = CGRect(x: 0, y: 0, width: p.size, height: p.size)
+                if layer.bounds != sprite { layer.bounds = sprite }
             }
             layer.position = CGPoint(x: p.x, y: p.y)
             layer.setAffineTransform(p.angle == 0 ? .identity : CGAffineTransform(rotationAngle: p.angle))
 
             let baseOp = p.baseOpacity * (effect == .fog ? (0.65 + 0.55 * settings.seasonalIntensity) : intensityF)
-            layer.opacity = min(0.95, baseOp + hlBoost)
+            let shimmer: Float = (effect == .snow || effect == .sun)
+                ? Float(0.86 + 0.14 * sin(simTime * 1.3 + p.phase)) : 1
+            layer.opacity = min(0.95, baseOp * shimmer + hlBoost)
         }
 
         // 3. Update capped ground buildup (puddles / snow drifts / leaf piles / petal drifts)
@@ -689,7 +728,7 @@ final class SeasonalEffectView: NSView {
     }
 
     private func makeSnowDriftSprite() -> CGImage {
-        let w = 64, h = 20
+        let w = 128, h = 40
         let cs = CGColorSpace(name: CGColorSpace.sRGB)!
         let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
                             space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
@@ -718,7 +757,7 @@ final class SeasonalEffectView: NSView {
     }
 
     private func makePuddleSprite() -> CGImage {
-        let w = 80, h = 14
+        let w = 160, h = 28
         let cs = CGColorSpace(name: CGColorSpace.sRGB)!
         let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
                             space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
@@ -727,11 +766,14 @@ final class SeasonalEffectView: NSView {
             let ny = ((CGFloat(py) + 0.5) / CGFloat(h)) * 2.0 - 1.0
             for px in 0..<w {
                 let nx = ((CGFloat(px) + 0.5) / CGFloat(w)) * 2.0 - 1.0
-                let d = sqrt(nx * nx + ny * ny)
+                // Uneven water outline with a soft sky reflection and thin,
+                // layered specular streaks rather than a perfectly flat oval.
+                let edge = 1.0 + 0.07 * sin(nx * 11 + ny * 3) + 0.035 * cos(nx * 21)
+                let d = sqrt(nx * nx + ny * ny) / edge
                 if d >= 1.0 { continue }
-                let a = pow(1.0 - d * d, 1.35) * 0.88
-                // Subtle sky specular sheen along the upper lip
-                let sheen = (ny > 0.05 && ny < 0.55) ? max(0.0, 1.0 - abs(nx) * 1.1) * 0.30 : 0.0
+                let a = pow(1.0 - d * d, 1.25) * 0.88
+                let reflectedLine = exp(-pow((ny - 0.19 - 0.07 * sin(nx * 8)) * 9, 2))
+                let sheen = max(0, 1 - abs(nx)) * (0.31 * reflectedLine + 0.07)
                 let r = min(1.0, 0.28 + sheen * 0.65)
                 let g = min(1.0, 0.44 + sheen * 0.72)
                 let b = min(1.0, 0.68 + sheen * 0.60)
@@ -826,7 +868,7 @@ final class SeasonalEffectView: NSView {
     }
 
     private func makeSnowSprite(softness: CGFloat) -> CGImage {
-        let sz = 32
+        let sz = 48
         let cs = CGColorSpace(name: CGColorSpace.sRGB)!
         let ctx = CGContext(data: nil, width: sz, height: sz, bitsPerComponent: 8, bytesPerRow: sz * 4,
                             space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
@@ -840,7 +882,11 @@ final class SeasonalEffectView: NSView {
                 if d >= 1.0 { continue }
                 let radial = pow(1.0 - d, 1.35 + softness)
                 let core = d < 0.26 ? (1.0 - d / 0.26) * 0.35 : 0.0
-                let a = min(1.0, radial + core)
+                // Subtle six-arm crystalline detail in the sharper foreground
+                // texture; the softer variant remains atmospheric at small sizes.
+                let arm = pow(abs(cos(atan2(dy, dx) * 3.0)), 14)
+                let crystal = arm * pow(1 - d, 1.1) * (1 - softness) * 0.85
+                let a = min(1.0, radial + core + crystal)
                 let idx = (py * sz + px) * 4
                 buf[idx + 0] = UInt8(min(255, 0.94 * a * 255))
                 buf[idx + 1] = UInt8(min(255, 0.97 * a * 255))
@@ -853,18 +899,19 @@ final class SeasonalEffectView: NSView {
     }
 
     private func makeRainSprite() -> CGImage {
-        let w = 6, h = 36
+        let w = 12, h = 72
         let cs = CGColorSpace(name: CGColorSpace.sRGB)!
         let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
                             space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
         var buf = [UInt8](repeating: 0, count: w * h * 4)
         for py in 0..<h {
             let v = (CGFloat(py) + 0.5) / CGFloat(h)
-            let vFade = pow(1.0 - v, 0.9) * min(1.0, v / 0.14)
+            let vFade = pow(1.0 - v, 1.10) * min(1.0, v / 0.09)
             for px in 0..<w {
                 let u = ((CGFloat(px) + 0.5) / CGFloat(w)) * 2.0 - 1.0
-                let hMask = max(0.0, 1.0 - u * u)
-                let a = min(1.0, vFade * hMask * 0.95)
+                let core = pow(max(0.0, 1.0 - u * u), 2.8)
+                let halo = max(0.0, 1.0 - abs(u)) * 0.23
+                let a = min(1.0, vFade * (core + halo) * 0.95)
                 let idx = (py * w + px) * 4
                 buf[idx + 0] = UInt8(min(255, 0.78 * a * 255))
                 buf[idx + 1] = UInt8(min(255, 0.88 * a * 255))
@@ -877,7 +924,7 @@ final class SeasonalEffectView: NSView {
     }
 
     private func makeFogSprite() -> CGImage {
-        let w = 128, h = 64
+        let w = 192, h = 96
         let cs = CGColorSpace(name: CGColorSpace.sRGB)!
         let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
                             space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
@@ -888,7 +935,10 @@ final class SeasonalEffectView: NSView {
                 let nx = ((CGFloat(px) + 0.5) / CGFloat(w)) * 2.0 - 1.0
                 let d = sqrt(nx * nx + ny * ny)
                 if d >= 1.0 { continue }
-                let a = pow(1.0 - d * d, 2.2) * 0.85
+                // Overlapping soft wisps are cached once, not recomputed per frame.
+                let wisp = 0.72 + 0.13 * sin(nx * 12 + ny * 7)
+                    + 0.10 * cos(nx * 19 - ny * 9) + 0.05 * sin(nx * 27 + ny * 15)
+                let a = pow(1.0 - d * d, 1.95) * wisp * 0.90
                 let idx = (py * w + px) * 4
                 buf[idx + 0] = UInt8(min(255, 0.84 * a * 255))
                 buf[idx + 1] = UInt8(min(255, 0.89 * a * 255))

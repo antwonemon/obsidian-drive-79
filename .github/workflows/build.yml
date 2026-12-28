@@ -14,3 +14,6 @@ jobs:
         run: bash install.command --no-launch --out-dir "$RUNNER_TEMP/obsidian-drive"
       - name: Verify app bundle
         run: codesign --verify --deep --strict "$RUNNER_TEMP/obsidian-drive/Obsidian Drive 79.app"
+      - name: Verify overlay geometry and weather regressions
+        run: |
+          "$RUNNER_TEMP/obsidian-drive/Obsidian Drive 79.app/Contents/MacOS/ObsidianDrive" --verify-overlay

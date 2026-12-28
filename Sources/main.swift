@@ -205,6 +205,91 @@ func runVerifyFinal(outDir: String) {
     exit(0)
 }
 
+// Non-destructive regression mode: this does not save/reset user defaults.
+func verifyOverlayRegression() {
+    var failures = 0
+    func check(_ condition: Bool, _ label: String) {
+        print("\(condition ? "PASS" : "FAIL"): \(label)")
+        if !condition { failures += 1 }
+    }
+    let primary = CGRect(x: 0, y: 0, width: 1512, height: 982)
+    let secondary = CGRect(x: -1920, y: -100, width: 1920, height: 1080)
+    for screen in [primary, secondary] {
+        let safe = OverlayController.safeOverlayFrame(visible: screen, screen: screen)
+        check(screen.insetBy(dx: 8, dy: 8).contains(safe), "physical screen edge gutter")
+        for offset: CGFloat in [-6, 5.4, 120] {
+            let drive = OverlayController.safeDriveFrame(safe, screen: screen, verticalOffset: offset)
+            check(drive.minY + offset - 10 >= screen.minY + 8 - 0.001, "strip leaves Dock reveal edge clear")
+        }
+    }
+    let settings = GraphicsSettings()
+    settings.vehicleSize = 120
+    let rig = VehicleRig()
+    let old = CGRect(x: 900, y: 70, width: 500, height: 400)
+    let new = CGRect(x: -1800, y: 80, width: 160, height: 300)
+    rig.rebasePatrol(to: old, settings: settings, resetTurn: true)
+    rig.turnaroundPhase = .hopSpin
+    rig.hopHeight = 0.8
+    rig.rebasePatrol(to: new, settings: settings, resetTurn: true)
+    check(rig.turnaroundPhase == .driving && rig.hopHeight == 0, "window switch cancels stale turnaround")
+    let limits = VehicleRig.patrolLimits(in: new, vehicleSize: settings.vehicleSize)
+    check(limits.minX < limits.maxX && limits.maxX <= new.maxX, "large car in narrow window has valid patrol bounds")
+    var allInside = true
+    for _ in 0..<1200 {
+        rig.updatePatrol(dt: 1.0 / 60, screenVisibleFrame: new, shouldDrive: true, settings: settings,
+                         exhaustLocalAnchor: SIMD3<Float>(0, 0, 0))
+        allInside = allInside && rig.worldCenter.x >= limits.minX - 0.001 && rig.worldCenter.x <= limits.maxX + 0.001
+    }
+    check(allInside, "patrol remains in-bounds through repeated turnarounds")
+    let wv = SeasonalEffectView(frame: CGRect(x: 0, y: 0, width: 520, height: 240))
+    settings.seasonalIntensity = 1
+    settings.weatherEnabled = true
+    for effect in [SeasonalEffect.snow, .rain, .fog, .sun, .leaves, .blossoms] {
+        settings.seasonalEffect = effect
+        wv.configure(effect: effect, size: wv.bounds.size)
+        for _ in 0..<180 {
+            wv.step(dt: 1.0 / 30, settings: settings, windowOrigin: .zero, carActive: true,
+                    carLocalX: 250, carLocalY: 16, carSpeedX: 100, carLengthPt: 24,
+                    carHopPt: 0, headlightsOn: true, headlightDir: 1, headlightLenPt: 45)
+        }
+        check(wv.visibleParticleCount > 0 && wv.visibleParticleCount <= 64, "\(effect.rawValue) particle cap")
+        check(wv.activeAccumulationCount <= 28, "\(effect.rawValue) accumulation cap")
+        if let idx = CommandLine.arguments.firstIndex(of: "--weather-preview"),
+           idx + 1 < CommandLine.arguments.count {
+            let dir = URL(fileURLWithPath: CommandLine.arguments[idx + 1], isDirectory: true)
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let w = Int(wv.bounds.width * 2), h = Int(wv.bounds.height * 2)
+            if let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: w, pixelsHigh: h,
+                bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                colorSpaceName: .deviceRGB, bytesPerRow: w * 4, bitsPerPixel: 32),
+               let context = NSGraphicsContext(bitmapImageRep: rep) {
+                let cg = context.cgContext
+                cg.scaleBy(x: 2, y: 2)
+                cg.setFillColor(CGColor(red: 0.08, green: 0.095, blue: 0.125, alpha: 1))
+                cg.fill(wv.bounds)
+                wv.layer?.render(in: cg)
+                if let data = rep.representation(using: .png, properties: [:]) {
+                    try? data.write(to: dir.appendingPathComponent(effect.rawValue + ".png"))
+                }
+            }
+        }
+        let previousAccum = wv.activeAccumulationCount
+        wv.setFrameSize(CGSize(width: 620, height: 280))
+        wv.configure(effect: effect, size: wv.bounds.size)
+        check(wv.activeAccumulationCount == previousAccum, "\(effect.rawValue) resize retains buildup")
+        wv.setFrameSize(CGSize(width: 520, height: 240))
+        wv.configure(effect: effect, size: wv.bounds.size)
+    }
+    settings.weatherEnabled = false
+    wv.configure(effect: .off, size: wv.bounds.size)
+    check(wv.visibleParticleCount == 0 && wv.activeAccumulationCount == 0, "weather disabled removes all particles and buildup")
+    exit(failures == 0 ? 0 : 1)
+}
+
+if CommandLine.arguments.contains("--verify-overlay") {
+    verifyOverlayRegression()
+}
+
 if let idx = CommandLine.arguments.firstIndex(of: "--verify-final"), idx + 1 < CommandLine.arguments.count {
     runVerifyFinal(outDir: CommandLine.arguments[idx + 1])
 }

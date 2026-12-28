@@ -93,7 +93,7 @@ Click the **911** menu bar icon to access quick controls:
 - **Active Window.** The car follows the bottom of whichever window you are currently using. Switch apps, and the overlay moves to the new window.
 - **Active Display.** Prefer the car to stay along the bottom of your current screen instead of following individual windows? Select this mode.
 - **Spaces and full-screen apps.** The overlay is designed to follow you as you switch desktops and supported full-screen applications, including across multiple displays.
-- **Click-through overlay.** The car and weather do not intercept clicks on your desktop or other app windows.
+- **Click-through overlay.** The car and weather do not intercept clicks on your desktop or other app windows. The current source also reserves a small physical screen-edge clearance for native Dock and menu bar gestures, without changing macOS settings.
 
 ### A little car that's yours
 
@@ -120,6 +120,8 @@ In **Settings > Seasonal Weather**, choose an effect manually or let the app sel
 | Autumn Leaves | Drifting leaves and clustered leaf piles along the ground. |
 | Cherry Blossoms | Floating pink petals and gentle ground drifts. |
 | Off | No seasonal weather. |
+
+The current source refines rain, snow, fog, and sunbeams with depth-aware, cached procedural effects. Weather remains bounded and preserves ground buildup during window resizing.
 
 - **Intensity and Base Wind.** Choose how pronounced the weather looks and adjust its background motion.
 - **Weather Area.** Confine weather to the active window or spread it across the full display.

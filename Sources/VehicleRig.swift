@@ -143,14 +143,43 @@ final class VehicleRig {
         return 1 - (1 - x) * (1 - x)
     }
 
+    static func patrolLimits(in frame: CGRect, vehicleSize: Float) -> (minX: CGFloat, maxX: CGFloat) {
+        let margin = min(CGFloat(max(30, vehicleSize * 0.72)), max(0, (frame.width - 40) * 0.5))
+        return (frame.minX + margin, frame.maxX - margin)
+    }
+
+    // Rebase a patrol after a window/Space changes. A hop must not reuse
+    // the old window's bumpEdgeX, which could put the sprite off-screen.
+    func rebasePatrol(to frame: CGRect, settings: GraphicsSettings, resetTurn: Bool) {
+        let limits = Self.patrolLimits(in: frame, vehicleSize: settings.vehicleSize)
+        if !patrolInitialized || patrolX < limits.minX || patrolX > limits.maxX {
+            patrolX = limits.minX + (limits.maxX - limits.minX) * 0.30
+            patrolInitialized = true
+        }
+        if resetTurn && turnaroundPhase != .driving {
+            turnaroundPhase = .driving
+            phaseTime = 0
+            hopHeight = 0
+            squashY = 1
+            stretchXZ = 1
+            suspensionBob = 0
+            bodyPitch = 0
+            bodyRoll = 0
+            carYaw = patrolDirection > 0 ? 0 : Float.pi
+            currentSpeed = 0
+        }
+        worldCenter = CGPoint(x: patrolX, y: frame.minY + CGFloat(settings.verticalOffset))
+        prevCenter = worldCenter
+    }
+
     /// Update horizontal desktop patrol with playful bump -> suspension squash -> cartoon hop -> midair 180° flip -> bounce landing!
     func updatePatrol(dt rawDT: Float, screenVisibleFrame: CGRect, shouldDrive: Bool, settings: GraphicsSettings, exhaustLocalAnchor: SIMD3<Float>) {
         let dt = min(max(rawDT, 0.0005), 0.05)
         simTime += dt
 
-        let margin = CGFloat(max(30, settings.vehicleSize * 0.72))
-        let minX = screenVisibleFrame.minX + margin
-        let maxX = max(minX + 40, screenVisibleFrame.maxX - margin)
+        let limits = Self.patrolLimits(in: screenVisibleFrame, vehicleSize: settings.vehicleSize)
+        let minX = limits.minX
+        let maxX = limits.maxX
         // Sit snugly right near the bottom edge (above Dock when visible, bezel when auto-hidden!)
         let baselineY = screenVisibleFrame.minY + CGFloat(settings.verticalOffset)
 
@@ -306,6 +335,8 @@ final class VehicleRig {
             }
         }
 
+        // Clamp again after the turnaround phases, which set patrolX directly.
+        patrolX = min(max(patrolX, minX), maxX)
         worldCenter = CGPoint(x: patrolX, y: baselineY)
 
         // Screen-space velocity estimate for subtle motion blur
