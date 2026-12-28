@@ -1,16 +1,16 @@
 <div align="center">
 
-<img src="docs/media/logo.svg" width="144" alt="Obsidian Drive 79 side silhouette logo">
+<img src="docs/media/logo.png" width="144" alt="911 Desktop Buddy side silhouette logo">
 
-# Obsidian Drive '79
+# 911 Desktop Buddy
 
-A little classic 911 for your Mac.
+A little 1979 Porsche 911 that cruises along your Mac’s desktop.
 
-An original 1979 Porsche 911 SC cruises along the bottom of your active window or display, bringing interactive seasonal weather and a customizable retro car to your everyday desktop.
+A tiny original 1979 Porsche 911 SC cruises along the bottom of your active window or display, bringing interactive seasonal weather and a customizable retro car to your everyday desktop.
 
-[![Download for Mac (DMG)](https://img.shields.io/badge/Download%20for%20Mac-DMG-2f7262?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/antwonemon/obsidian-drive-79/releases/download/v1.2.1/ObsidianDrive79-v1.2.1.dmg)
+[![Download for Mac (DMG)](https://img.shields.io/badge/Download%20for%20Mac-DMG-2f7262?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/antwonemon/obsidian-drive-79/releases/download/v1.2.2/911DesktopBuddy-v1.2.2.dmg)
 
-**Free and open source · macOS 13+ · Apple silicon · 1.18 MB**
+**Free and open source · macOS 13+ · Apple silicon · 1.18 MiB**
 
 [Install](#install) · [Getting started](#getting-started) · [Features](#everything-it-does) · [Performance](#performance-and-privacy) · [Changelog](CHANGELOG.md) · [Support](#support)
 
@@ -22,35 +22,37 @@ An original 1979 Porsche 911 SC cruises along the bottom of your active window o
 
 </div>
 
-## What is Obsidian Drive '79?
+## What is 911 Desktop Buddy?
 
-Obsidian Drive '79 is a small menu bar app that adds a miniature, animated car to your desktop without turning it into a game or distracting from your work. The car follows the window you're using, can travel across an entire display, and interacts with rain, snow, fog, and other seasonal effects.
+911 Desktop Buddy is a small menu bar app that adds a miniature, animated car to your desktop without turning it into a game or distracting from your work. The car follows the window you're using, can travel across an entire display, and interacts with rain, snow, fog, and other seasonal effects.
 
 It is built natively for macOS and does not require Accessibility or Screen Recording permissions. You can customize almost every detail, turn the weather off, or enjoy the weather without the car. Your regular windows and apps remain usable because the overlay is click-through.
 
 ## Install
 
+**Upgrading from Obsidian Drive '79?** Quit the old app before copying 911 Desktop Buddy into Applications. Move the old app to Trash after confirming the new app opens. Your settings are preserved by the unchanged bundle identifier. If needed, enable Launch at Login again from Settings.
+
 **Requirements:** macOS 13 Ventura or later on an Apple silicon Mac (M-series). The current DMG is built for arm64; Intel Mac compatibility has not been verified.
 
-1. Click **[Download for Mac (.dmg)](https://github.com/antwonemon/obsidian-drive-79/releases/download/v1.2.1/ObsidianDrive79-v1.2.1.dmg)** above.
-2. Open `ObsidianDrive79-v1.2.1.dmg` from your Downloads folder.
-3. Open **Applications** in a separate Finder window (Finder > Go > Applications, or Shift-Command-A). Drag **Obsidian Drive 79.app** from the disk image into Applications. The disk image contains only the app.
+1. Click **[Download for Mac (.dmg)](https://github.com/antwonemon/obsidian-drive-79/releases/download/v1.2.2/911DesktopBuddy-v1.2.2.dmg)** above.
+2. Open `911DesktopBuddy-v1.2.2.dmg` from your Downloads folder.
+3. Open **Applications** in a separate Finder window (Finder > Go > Applications, or Shift-Command-A). Drag **911 Desktop Buddy.app** from the disk image into Applications. The disk image contains only the app.
 4. Eject the disk image, then open the app from your Applications folder.
-5. Look for the **911** icon in the menu bar at the top of your screen.
+5. Look for the **car silhouette** icon (or 911 in older builds) in the menu bar at the top of your screen.
 
 That's it. You don't need Terminal, Xcode, Homebrew, an account, or the GitHub source code ZIP to install the app.
 
-### If macOS says “Obsidian Drive 79” Not Opened
+### If macOS says “911 Desktop Buddy” Not Opened
 
-macOS Gatekeeper may display **“Apple could not verify ‘Obsidian Drive 79’ is free of malware”** because the app is ad hoc signed, but not yet signed with an Apple Developer ID or notarized by Apple. The warning means Apple has not verified this build; it is not proof that the app is unsafe.
+macOS Gatekeeper may display **“Apple could not verify ‘911 Desktop Buddy’ is free of malware”** because the app is ad hoc signed, but not yet signed with an Apple Developer ID or notarized by Apple. The warning means Apple has not verified this build; it is not proof that the app is unsafe.
 
 First copy the app from the DMG into **Applications**. If you have verified the official download and trust it, open **System Settings > Privacy & Security > Open Anyway**, or open Terminal and paste this single command:
 
 ```bash
-xattr -dr com.apple.quarantine "/Applications/Obsidian Drive 79.app" && open "/Applications/Obsidian Drive 79.app"
+xattr -dr com.apple.quarantine "/Applications/911 Desktop Buddy.app" && open "/Applications/911 Desktop Buddy.app"
 ```
 
-This removes the quarantine flag only from Obsidian Drive '79 and opens it. It does not disable Gatekeeper system-wide. No administrator password is normally required. Do not run this command for a download you haven't verified or do not trust.
+This removes the quarantine flag only from 911 Desktop Buddy and opens it. It does not disable Gatekeeper system-wide. No administrator password is normally required. Do not run this command for a download you haven't verified or do not trust.
 
 <details>
 <summary>Verify the official DMG checksum</summary>
@@ -58,20 +60,20 @@ This removes the quarantine flag only from Obsidian Drive '79 and opens it. It d
 To verify the DMG, open Terminal and run:
 
 ```bash
-shasum -a 256 ~/Downloads/ObsidianDrive79-v1.2.1.dmg
+shasum -a 256 ~/Downloads/911DesktopBuddy-v1.2.2.dmg
 ```
 
 The result should match:
 
 ```text
-254a7b6b42e2cde7b5c15c035d680f4714f595b01056bb9863d181da7791b6df
+f20c7ae43fa856830f051d6c9a6df13b96ff59287cd5853bdfd8b0c8ae084dd4
 ```
 
 </details>
 
 ## Getting started
 
-Click the **911** menu bar icon to access quick controls:
+Click the **car silhouette** menu bar icon to access quick controls:
 
 | Menu option | What it does |
 | --- | --- |
@@ -82,7 +84,7 @@ Click the **911** menu bar icon to access quick controls:
 | Season | Changes the current weather effect. |
 | Pause / Resume | Pauses or resumes the car's movement. |
 | Show / Hide Road Line | Toggles the dashed road marking. |
-| Quit Obsidian Drive '79 | Closes the app and removes its overlay and menu bar icon. |
+| Quit 911 Desktop Buddy | Closes the app and removes its overlay and menu bar icon. |
 
 **A good starting setup:** open Settings, choose Active Window, leave the season on Auto, and adjust Car Size and Driving Speed until the overlay feels comfortable. You can always choose Reset to Defaults at the bottom of Settings.
 
@@ -93,11 +95,11 @@ Click the **911** menu bar icon to access quick controls:
 - **Active Window.** The car follows the bottom of whichever window you are currently using. Switch apps, and the overlay moves to the new window.
 - **Active Display.** Prefer the car to stay along the bottom of your current screen instead of following individual windows? Select this mode.
 - **Spaces and full-screen apps.** The overlay is designed to follow you as you switch desktops and supported full-screen applications, including across multiple displays.
-- **Click-through overlay.** The car and weather do not intercept clicks on your desktop or other app windows. The current source also reserves a small physical screen-edge clearance for native Dock and menu bar gestures, without changing macOS settings.
+- **Click-through overlay.** The car and weather do not intercept clicks on your desktop or other app windows. The overlay also reserves a small physical screen-edge clearance for native Dock and menu bar gestures, without changing macOS settings.
 
 ### A little car that's yours
 
-Open **911 > Settings > Car Appearance** to customize the original 3D model.
+Open **Car silhouette > Settings > Car Appearance** to customize the original 3D model.
 
 - **Exterior Paint.** Choose one of eight classic-inspired colors or use the color picker to create your own.
 - **Paint Finish.** Change the way light reflects off the bodywork.
@@ -121,7 +123,7 @@ In **Settings > Seasonal Weather**, choose an effect manually or let the app sel
 | Cherry Blossoms | Floating pink petals and gentle ground drifts. |
 | Off | No seasonal weather. |
 
-The current source refines rain, snow, fog, and sunbeams with depth-aware, cached procedural effects. Weather remains bounded and preserves ground buildup during window resizing.
+This version refines rain, snow, fog, and sunbeams with depth-aware, cached procedural effects. Weather remains bounded and preserves ground buildup during window resizing.
 
 - **Intensity and Base Wind.** Choose how pronounced the weather looks and adjust its background motion.
 - **Weather Area.** Confine weather to the active window or spread it across the full display.
@@ -147,7 +149,7 @@ Under **General**, fine-tune where and how your car drives:
 
 ## Performance and privacy
 
-Obsidian Drive '79 is designed to be small and unobtrusive, even when you have other apps open.
+911 Desktop Buddy is designed to be small and unobtrusive, even when you have other apps open.
 
 - **Native macOS architecture.** Swift, AppKit, SwiftUI, Metal, and Core Animation rather than a separate browser or game engine.
 - **Efficient rendering.** Metal generates the car sprite on visual settings changes; normal driving uses lightweight Core Animation transforms. Weather reuses its layers instead of allocating them endlessly.
@@ -159,12 +161,12 @@ Development measurements suggest a roughly 3.4 ms sprite bake and estimated upda
 
 ## Troubleshooting
 
-- **I can't find the app.** Open Applications and launch Obsidian Drive 79. It is a menu bar app, so look for the 911 icon rather than a Dock icon.
+- **I can't find the app.** Open Applications and launch 911 Desktop Buddy. It is a menu bar app, so look for the car silhouette icon rather than a Dock icon.
 - **I can't see the car.** Make sure Show Porsche is enabled and the app is not paused. Try Active Display mode and check Car Size and Vertical Position.
 - **I can't see the weather.** Make sure Show Weather is enabled and the season is not Off. Check Intensity and Weather Area in Settings.
-- **I downloaded a ZIP instead of a DMG.** The ZIP and tar.gz shown in GitHub Releases are source archives. Use the [DMG download](https://github.com/antwonemon/obsidian-drive-79/releases/download/v1.2.1/ObsidianDrive79-v1.2.1.dmg) to install the app.
+- **I downloaded a ZIP instead of a DMG.** The ZIP and tar.gz shown in GitHub Releases are source archives. Use the [DMG download](https://github.com/antwonemon/obsidian-drive-79/releases/download/v1.2.2/911DesktopBuddy-v1.2.2.dmg) to install the app.
 - **How do I update?** Quit the app, download the new release DMG, and drag the new app into Applications. Choose Replace when prompted.
-- **How do I uninstall?** Disable Launch at Login if enabled, quit the app from the 911 menu, and move Obsidian Drive 79.app from Applications to the Trash.
+- **How do I uninstall?** Disable Launch at Login if enabled, quit the app from the car silhouette menu, and move 911 Desktop Buddy.app from Applications to the Trash.
 
 ## For developers
 
@@ -232,4 +234,4 @@ Have a suggestion, or something isn't working? [Open an issue](https://github.co
 
 Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and [LICENSE](LICENSE) for more information.
 
-Obsidian Drive '79 is an independent fan project and is not affiliated with, endorsed by, or sponsored by Porsche. Porsche and related names and marks belong to their respective owners.
+911 Desktop Buddy is an independent fan project and is not affiliated with, endorsed by, or sponsored by Porsche. Porsche and related names and marks belong to their respective owners.

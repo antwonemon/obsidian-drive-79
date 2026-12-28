@@ -1,16 +1,16 @@
 cask "obsidian-drive-79" do
-  version "1.2.1"
-  sha256 "254a7b6b42e2cde7b5c15c035d680f4714f595b01056bb9863d181da7791b6df"
+  version "1.2.2"
+  sha256 "f20c7ae43fa856830f051d6c9a6df13b96ff59287cd5853bdfd8b0c8ae084dd4"
 
-  url "https://github.com/antwonemon/obsidian-drive-79/releases/download/v#{version}/ObsidianDrive79-v#{version}.dmg"
-  name "Obsidian Drive '79"
+  url "https://github.com/antwonemon/obsidian-drive-79/releases/download/v#{version}/911DesktopBuddy-v#{version}.dmg"
+  name "911 Desktop Buddy"
   desc "Lightweight native macOS 1979 Porsche 911 SC desktop overlay with interactive seasonal weather"
   homepage "https://github.com/antwonemon/obsidian-drive-79"
 
   depends_on macos: :ventura
   depends_on arch: :arm64
 
-  app "Obsidian Drive 79.app"
+  app "911 Desktop Buddy.app"
 
   zap trash: [
     "~/Library/Preferences/local.obsidian.drive79.plist",
