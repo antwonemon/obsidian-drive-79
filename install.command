@@ -3,8 +3,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 APP_NAME="Obsidian Drive 79.app"
-VERSION="1.2.1"
-BUILD="14"
+VERSION="1.2.2"
+BUILD="15"
 
 NO_LAUNCH=0
 OUT_DIR=""

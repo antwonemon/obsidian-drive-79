@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## 1.2.2 (Build 15) - Lower positioning, interactive weather, and playful driving
 
 ### Fixed
 - Extend vertical positioning down to −120 points and decouple the visual road from the panel origin. The lowest display position retains a two-point reveal strip and respects a visible Dock.
