@@ -2,7 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-APP_NAME="Obsidian Drive 79.app"
+APP_NAME="911 Desktop Buddy.app"
+LEGACY_APP_NAME="Obsidian Drive 79.app"
 VERSION="1.2.2"
 BUILD="15"
 
@@ -30,7 +31,7 @@ STAGE="$(mktemp -d)/$APP_NAME"
 MACOS="$STAGE/Contents/MacOS"
 RES="$STAGE/Contents/Resources"
 
-echo "Building Obsidian Drive '79 v${VERSION} (Build ${BUILD})..."
+echo "Building 911 Desktop Buddy v${VERSION} (Build ${BUILD})..."
 mkdir -p "$MACOS" "$RES"
 
 xcrun swiftc -O -whole-module-optimization \
@@ -55,6 +56,7 @@ xcrun swiftc -O -whole-module-optimization \
 cp Resources/Shaders.metal "$RES/Shaders.metal"
 cp Resources/porsche911sc.od3d "$RES/porsche911sc.od3d"
 cp Resources/ObsidianDrive.icns "$RES/ObsidianDrive.icns"
+cp Resources/MenuBarCar.png "$RES/MenuBarCar.png"
 
 cat > "$STAGE/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -63,8 +65,8 @@ cat > "$STAGE/Contents/Info.plist" <<PLIST
 <dict>
   <key>CFBundleExecutable</key><string>ObsidianDrive</string>
   <key>CFBundleIdentifier</key><string>local.obsidian.drive79</string>
-  <key>CFBundleName</key><string>Obsidian Drive 79</string>
-  <key>CFBundleDisplayName</key><string>Obsidian Drive '79</string>
+  <key>CFBundleName</key><string>911 Desktop Buddy</string>
+  <key>CFBundleDisplayName</key><string>911 Desktop Buddy</string>
   <key>CFBundleIconFile</key><string>ObsidianDrive.icns</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleVersion</key><string>${BUILD}</string>
@@ -83,11 +85,12 @@ if [ ! -x "$STAGE/Contents/MacOS/ObsidianDrive" ]; then
   exit 1
 fi
 
-if [ -z "$OUT_DIR" ] && pgrep -f "$APP_NAME/Contents/MacOS/ObsidianDrive" >/dev/null 2>&1; then
-  echo "Stopping previous Obsidian Drive '79..."
+if [ -z "$OUT_DIR" ] && { pgrep -f "$APP_NAME/Contents/MacOS/ObsidianDrive" >/dev/null 2>&1 || pgrep -f "$LEGACY_APP_NAME/Contents/MacOS/ObsidianDrive" >/dev/null 2>&1; }; then
+  echo "Stopping previous 911 Desktop Buddy..."
   osascript -e 'tell application id "local.obsidian.drive79" to quit' >/dev/null 2>&1 || true
   sleep 0.6
   pkill -f "$APP_NAME/Contents/MacOS/ObsidianDrive" >/dev/null 2>&1 || true
+  pkill -f "$LEGACY_APP_NAME/Contents/MacOS/ObsidianDrive" >/dev/null 2>&1 || true
 fi
 
 mkdir -p "$DEST_DIR"
@@ -95,8 +98,24 @@ rm -rf "$APP"
 mv "$STAGE" "$APP"
 rmdir "$(dirname "$STAGE")" 2>/dev/null || true
 
+# During an in-place rename, move only a verified prior bundle in the same
+# destination to Trash after the new build has been installed. Never touch
+# a prior installation during packaging or CI, nor remove preferences.
+if [ -z "$OUT_DIR" ]; then
+  LEGACY_APP="$DEST_DIR/$LEGACY_APP_NAME"
+  if [ -d "$LEGACY_APP" ] &&
+     [ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$LEGACY_APP/Contents/Info.plist" 2>/dev/null || true)" = "local.obsidian.drive79" ]; then
+    TRASH_PATH="$HOME/.Trash/Obsidian Drive 79-$(date +%Y%m%d-%H%M%S)-$$.app"
+    if mv "$LEGACY_APP" "$TRASH_PATH"; then
+      echo "Previous named app moved to Trash; your preferences were preserved."
+    else
+      echo "Please move the previous Obsidian Drive 79.app to Trash manually."
+    fi
+  fi
+fi
+
 echo "Built & placed at: $APP"
 if [ "$NO_LAUNCH" -eq 0 ]; then
   open "$APP"
-  echo "Launched Obsidian Drive '79 v${VERSION}!"
+  echo "Launched 911 Desktop Buddy v${VERSION}!"
 fi

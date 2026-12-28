@@ -25,22 +25,23 @@ jobs:
           set -euo pipefail
           mount_dir="$(mktemp -d)"
           trap 'hdiutil detach "$mount_dir" >/dev/null 2>&1 || true; rmdir "$mount_dir" || true' EXIT
-          hdiutil attach "dist/ObsidianDrive79-v1.2.2.dmg" -readonly -nobrowse -mountpoint "$mount_dir"
+          hdiutil attach "dist/911DesktopBuddy-v1.2.2.dmg" -readonly -nobrowse -mountpoint "$mount_dir"
           test "$(find "$mount_dir" -mindepth 1 -maxdepth 1 ! -name '.*' | wc -l | tr -d ' ')" = 1
-          test -d "$mount_dir/Obsidian Drive 79.app"
-          test -f "$mount_dir/Obsidian Drive 79.app/Contents/Resources/ObsidianDrive.icns"
-          codesign --verify --deep --strict "$mount_dir/Obsidian Drive 79.app"
-          "$mount_dir/Obsidian Drive 79.app/Contents/MacOS/ObsidianDrive" --verify-overlay
-          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$mount_dir/Obsidian Drive 79.app/Contents/Info.plist")" = 1.2.2
+          test -d "$mount_dir/911 Desktop Buddy.app"
+          test -f "$mount_dir/911 Desktop Buddy.app/Contents/Resources/ObsidianDrive.icns"
+          test -f "$mount_dir/911 Desktop Buddy.app/Contents/Resources/MenuBarCar.png"
+          codesign --verify --deep --strict "$mount_dir/911 Desktop Buddy.app"
+          "$mount_dir/911 Desktop Buddy.app/Contents/MacOS/ObsidianDrive" --verify-overlay
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$mount_dir/911 Desktop Buddy.app/Contents/Info.plist")" = 1.2.2
           cd dist
-          shasum -a 256 ObsidianDrive79-v1.2.2.dmg > SHA256SUMS.txt
+          shasum -a 256 911DesktopBuddy-v1.2.2.dmg > SHA256SUMS.txt
           cat SHA256SUMS.txt
       - name: Retain verified DMG for release upload
         uses: actions/upload-artifact@v4
         with:
-          name: ObsidianDrive79-v1.2.2
+          name: 911DesktopBuddy-v1.2.2
           path: |
-            dist/ObsidianDrive79-v1.2.2.dmg
+            dist/911DesktopBuddy-v1.2.2.dmg
             dist/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14

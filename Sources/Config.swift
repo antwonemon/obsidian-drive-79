@@ -310,7 +310,7 @@ final class GraphicsSettings: Codable {
                     try SMAppService.mainApp.unregister()
                 }
             } catch {
-                NSLog("Obsidian Drive '79: Launch at Login update failed: \(error.localizedDescription)")
+                NSLog("911 Desktop Buddy: Launch at Login update failed: \(error.localizedDescription)")
             }
         }
         save()

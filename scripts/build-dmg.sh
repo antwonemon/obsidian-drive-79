@@ -3,9 +3,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 VERSION="1.2.2"
-APP_NAME="Obsidian Drive 79.app"
+APP_NAME="911 Desktop Buddy.app"
 DIST_DIR="$PWD/dist"
-DMG_PATH="$DIST_DIR/ObsidianDrive79-v${VERSION}.dmg"
+DMG_PATH="$DIST_DIR/911DesktopBuddy-v${VERSION}.dmg"
 DMG_STAGE="$(mktemp -d)"
 trap 'rm -rf "$DMG_STAGE"' EXIT
 
@@ -17,7 +17,7 @@ bash ./install.command --no-launch --out-dir "$DIST_DIR"
 cp -R "$DIST_DIR/$APP_NAME" "$DMG_STAGE/$APP_NAME"
 test "$(find "$DMG_STAGE" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ')" = 1
 
-hdiutil create -volname "Obsidian Drive 79" \
+hdiutil create -volname "911 Desktop Buddy" \
   -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_PATH"
 
 echo "App bundle: $DIST_DIR/$APP_NAME"

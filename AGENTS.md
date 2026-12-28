@@ -1,11 +1,13 @@
-# AGENTS.md — Obsidian Drive '79 Persistent Project Memory
+# AGENTS.md — 911 Desktop Buddy Persistent Project Memory
 
 ## Project Location & Identity
 - Source repo: `antwonemon/obsidian-drive-79` (`main` branch)
-- Default install path: `/Applications/Obsidian Drive 79.app` (fallback `~/Applications`); compiled release artifacts in `dist/` (gitignored)
+- Default install path: `/Applications/911 Desktop Buddy.app` (fallback `~/Applications`); compiled release artifacts in `dist/` (gitignored)
+- Former name: Obsidian Drive '79. Repository slug, executable, and bundle ID remain unchanged for compatibility.
 - Bundle ID: `local.obsidian.drive79` (`LSUIElement=true`, accessory agent, no Dock icon)
 
 ## Current State (v1.2.2, Build 15)
+- **Branding:** Adaptive monochrome coupe silhouette in the menu bar; matching graphite-green app and repository icon. Offline asset generator: `scripts/render-branding.py`.
 - **Headlight Beams & Dashed Road:** Cached feathered headlight cone + road glow pool (zero hard edge; brightness, beam length `0.4–2.5×`, Kelvin `3000–6500 K`; completely hidden when off) and **7 zero-mask reusable dashed white road `CALayer`s** locked to world coordinates with smooth ahead/behind fade + opacity slider.
 - **Window/Space Tracking & Car-Driven Seasons:** `.canJoinAllSpaces` + `CGWindowListCopyWindowInfo` focused-window tracking (`Active Window` / `Active Display`) and pooled `CALayer` weather that follows the **car's direction** (optional ground-only cursor brushing) with **capped organic ground buildup** (`maxAccum = 28`: snow drifts, rain puddles, leaf/petal piles). Independent toggles for `carEnabled`, `weatherEnabled`, `weatherAccumulationEnabled`, and `weatherWakeEnabled`.
 - **Overlay and weather fixes:** Non-activating panels, adjustable lower road position with small bottom-edge clearance, optional ground-only pointer brushing and bounded playful boosts/hops, patrol rebasing on window/display movement, Space recovery, detailed cached weather sprites, and preserved bounded accumulation during resizing. The user verified the updated app locally; new performance measurements remain pending.
@@ -38,8 +40,8 @@
 - `Resources/Shaders.metal` — Complete MSL shader suite compiled at runtime via `makeLibrary(source:)`.
 
 ## Build, Verify & Change Rules
-1. Build & install: `bash install.command` (builds to temp staging bundle, ad-hoc signs, quits running instance, atomically replaces `~/Applications/Obsidian Drive 79.app`, launches).
-2. Run non-destructive regression checks: `"/Applications/Obsidian Drive 79.app/Contents/MacOS/ObsidianDrive" --verify-overlay` (use `~/Applications` if installed there). Optionally append `--weather-preview /tmp/od79_weather` to export synthetic weather snapshots. The separate `--verify-final <dir>` mode writes settings; do not run it against a personal installation without isolating preferences.
+1. Build & install: `bash install.command` (builds to temp staging bundle, ad-hoc signs, quits running instance, atomically replaces `~/Applications/911 Desktop Buddy.app`, launches).
+2. Run non-destructive regression checks: `"/Applications/911 Desktop Buddy.app/Contents/MacOS/ObsidianDrive" --verify-overlay` (use `~/Applications` if installed there). Optionally append `--weather-preview /tmp/od79_weather` to export synthetic weather snapshots. The separate `--verify-final <dir>` mode writes settings; do not run it against a personal installation without isolating preferences.
 3. Rebuild 3D asset:
    `blender --background --python blender/build_porsche_911_sc.py -- --out .`
 4. Keep `CFBundleIdentifier` = `local.obsidian.drive79`. Never modify user's Obsidian VS Code theme. Never commit unauthorized commercial assets.

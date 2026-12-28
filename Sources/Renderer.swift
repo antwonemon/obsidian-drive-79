@@ -128,7 +128,7 @@ final class PorscheSpriteBaker {
             self.psoShadowPlane4 = try makePSO(vf: vfSP, ff: ffSP, format: .rgba16Float, depth: .depth32Float, samples: 4, blend: true)
             self.psoPost = try makePSO(vf: vfFull, ff: ffPost, format: .bgra8Unorm, depth: .invalid, samples: 1, blend: false)
         } catch {
-            NSLog("Obsidian Drive '79: Pipeline error: \(error)")
+            NSLog("911 Desktop Buddy: Pipeline error: \(error)")
             return nil
         }
 

@@ -1,14 +1,14 @@
 import AppKit
 import SwiftUI
 
-/// Clean, minimal, native macOS customization settings for Obsidian Drive '79.
+/// Clean, minimal, native macOS customization settings for 911 Desktop Buddy.
 /// Includes independent master toggles for Car, Weather, Ground Buildup, and Car Interaction.
 final class SettingsWindowController: NSWindowController {
     init(settings: GraphicsSettings) {
         let vm = SettingsViewModel(settings: settings)
         let hosting = NSHostingController(rootView: SettingsRootView(vm: vm))
         let win = NSWindow(contentViewController: hosting)
-        win.title = "Obsidian Drive '79"
+        win.title = "911 Desktop Buddy"
         win.styleMask = [.titled, .closable, .miniaturizable]
         win.setContentSize(NSSize(width: 440, height: 690))
         win.appearance = NSAppearance(named: .darkAqua)

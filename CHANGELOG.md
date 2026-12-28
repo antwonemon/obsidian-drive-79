@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.2.2 (Build 15) - Lower positioning, interactive weather, and playful driving
+## 1.2.2 (Build 15) - 911 Desktop Buddy
 
 ### Fixed
 - Extend vertical positioning down to −120 points and decouple the visual road from the panel origin. The lowest display position retains a two-point reveal strip and respects a visible Dock.
@@ -8,6 +8,8 @@
 - Restore missing non-activating overlay panels after Space and full-screen transitions and keep a clearance from physical screen edges to reduce interference with native Dock and menu bar reveal zones.
 
 ### Changed
+- Rename Obsidian Drive '79 to 911 Desktop Buddy with the existing bundle identifier and preferences preserved.
+- Replace the menu bar text with an adaptive original coupe silhouette and refresh the app/repository icon with a minimal charcoal-green design.
 - Add optional local cursor brushing of snow, leaf, and blossom piles, and puddle splashes; preserve existing weather pool limits and click-through behavior.
 - Add optional infrequent driving boosts and miniature hops with no new GPU render pass; skip the extra antics in Low Power Mode.
 - Refined depth-dependent rain streaks and puddle reflections, crystalline snowflakes, layered drifting fog, and cached sunbeams. Preserve weather particles and accumulation when resizing the tracked window.

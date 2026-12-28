@@ -3,7 +3,7 @@ import CoreGraphics
 import Metal
 import QuartzCore
 
-/// Final ultra-lightweight native macOS overlay controller (Obsidian Drive '79 v1.2.0).
+/// Final ultra-lightweight native macOS overlay controller (911 Desktop Buddy v1.2.0).
 /// - Zero continuous Metal GPU usage while cruising (pure WindowServer CALayer transforms!)
 /// - Follows the focused app window across Spaces, full-screen apps, tabs, and multiple displays
 /// - Lightweight interactive seasonal overlay following the car direction with optional local cursor brushing
@@ -79,7 +79,7 @@ final class OverlayController: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard let device = MTLCreateSystemDefaultDevice(),
               let resURL = Bundle.main.resourceURL else {
-            NSLog("Obsidian Drive '79: Metal device unavailable.")
+            NSLog("911 Desktop Buddy: Metal device unavailable.")
             NSApp.terminate(nil)
             return
         }
@@ -88,7 +88,7 @@ final class OverlayController: NSObject, NSApplicationDelegate {
             modelURL: resURL.appendingPathComponent("porsche911sc.od3d"),
             shaderURL: resURL.appendingPathComponent("Shaders.metal")
         ) else {
-            NSLog("Obsidian Drive '79: Sprite baker initialization failed.")
+            NSLog("911 Desktop Buddy: Sprite baker initialization failed.")
             NSApp.terminate(nil)
             return
         }
@@ -579,7 +579,17 @@ final class OverlayController: NSObject, NSApplicationDelegate {
 
     private func setupStatusBarMenu() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        statusItem.button?.title = "911"
+        if let url = Bundle.main.url(forResource: "MenuBarCar", withExtension: "png"),
+           let icon = NSImage(contentsOf: url) {
+            icon.size = NSSize(width: 34, height: 18)
+            icon.isTemplate = true
+            statusItem.button?.image = icon
+            statusItem.button?.imagePosition = .imageOnly
+            statusItem.button?.setAccessibilityLabel("911 Desktop Buddy")
+            statusItem.button?.toolTip = "911 Desktop Buddy"
+        } else {
+            statusItem.button?.title = "911"
+        }
         let menu = NSMenu()
         statusLineItem = NSMenuItem(title: "Driving", action: nil, keyEquivalent: "")
         menu.addItem(statusLineItem)
@@ -631,7 +641,7 @@ final class OverlayController: NSObject, NSApplicationDelegate {
         menu.addItem(roadMI)
 
         menu.addItem(.separator())
-        let quitMI = NSMenuItem(title: "Quit Obsidian Drive '79", action: #selector(quit), keyEquivalent: "q")
+        let quitMI = NSMenuItem(title: "Quit 911 Desktop Buddy", action: #selector(quit), keyEquivalent: "q")
         quitMI.target = self
         menu.addItem(quitMI)
 
