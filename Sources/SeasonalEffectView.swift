@@ -2,7 +2,7 @@ import AppKit
 import QuartzCore
 
 /// Ultra-lightweight interactive seasonal overlay powered purely by pooled CALayers.
-/// - ZERO cursor/mouse tracking: weather follows the **Porsche's direction & movement**!
+/// - Optional ground-only pointer interaction; no event monitors or click interception.
 /// - ZERO drawRect, ZERO Metal shaders, ZERO CALayer.mask, ZERO per-frame allocations!
 /// - Capped ground accumulation (`maxAccum = 28` pooled layers):
 ///     * Rain  -> water puddles along the road edge (capped, slowly evaporate, splash when car drives through!)
@@ -68,10 +68,13 @@ final class SeasonalEffectView: NSView {
     private lazy var sunRaySprite = makeSunRayCGImage()
     private var rngState: UInt64 = 0x5E450179A11
 
-    // Car-following smoothed wind momentum (NO cursor!)
+    // Car-following smoothed wind momentum; pointer affects only ground buildup.
     private var smoothedCarFlow: CGFloat = 0
     private var simTime: CGFloat = 0
     private var splashCooldown: CGFloat = 0
+    private var cursorSplashCooldown: CGFloat = 0
+    private var previousCursor: CGPoint?
+    private var previousWindowOrigin: CGPoint?
     private var lastViewSize: CGSize = .zero
 
     override var isOpaque: Bool { false }
@@ -199,6 +202,8 @@ final class SeasonalEffectView: NSView {
             return
         }
         currentEffect = effect
+        previousCursor = nil
+        cursorSplashCooldown = 0
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -372,7 +377,53 @@ final class SeasonalEffectView: NSView {
         }
     }
 
-    /// Lightweight per-frame particle & buildup update driven purely by the Porsche's direction & motion.
+    // Brush existing deposits along the ground rather than creating unlimited particles.
+    // Merging transfers only the amount that fits; the total is conserved apart from evaporation.
+    private func brushGround(cursor: CGPoint?, roadY: CGFloat, effect: SeasonalEffect, dt: CGFloat, width: CGFloat) {
+        cursorSplashCooldown = max(0, cursorSplashCooldown - dt)
+        defer { previousCursor = cursor }
+        guard let point = cursor, let previous = previousCursor,
+              abs(point.y - roadY) < 17, abs(previous.y - roadY) < 25 else { return }
+        let dx = point.x - previous.x
+        guard abs(dx) > 0.25, abs(dx) < 160 else { return }
+        let dir: CGFloat = dx > 0 ? 1 : -1
+        // A swept interval prevents a quick pointer motion skipping a small pile.
+        let lo = min(point.x, previous.x), hi = max(point.x, previous.x)
+        guard let i = accums.indices.first(where: {
+            accums[$0].active && accums[$0].x >= lo - accums[$0].width * 0.65 &&
+                accums[$0].x <= hi + accums[$0].width * 0.65
+        }) else { return }
+        let x = accums[i].x
+        if effect == .rain {
+            // Surface ripple/splash without pushing a puddle like solid snow.
+            if cursorSplashCooldown <= 0 {
+                emitSplash(x: x, y: roadY + 2, vx: dir * 28, vy: 28, isSnow: false, isMist: true)
+                cursorSplashCooldown = 0.10
+            }
+            return
+        }
+        guard effect == .snow || effect == .leaves || effect == .blossoms else { return }
+        accums[i].x = min(max(2, x + dir * min(18, abs(dx) * 0.8)), max(2, width - 2))
+        if let j = accums.indices.first(where: {
+            $0 != i && accums[$0].active && abs(accums[$0].x - accums[i].x) < 15 && accums[$0].amount < 0.99
+        }) {
+            let moved = min(accums[i].amount, 1 - accums[j].amount)
+            accums[j].amount += moved
+            accums[i].amount -= moved
+            if accums[i].amount <= 0.001 { accums[i].active = false }
+        }
+        if cursorSplashCooldown <= 0 {
+            emitSplash(x: x, y: roadY + 3, vx: dir * 24, vy: 23, isSnow: effect == .snow, isMist: true)
+            cursorSplashCooldown = 0.13
+        }
+    }
+
+    // Read-only state for deterministic regression checks.
+    var buildupSnapshot: [(x: CGFloat, amount: CGFloat)] {
+        accums.filter { $0.active }.map { ($0.x, $0.amount) }
+    }
+
+    /// Lightweight per-frame particle & buildup update driven by car motion and optional ground brushing.
     func step(
         dt rawDT: Float,
         settings: GraphicsSettings,
@@ -385,7 +436,8 @@ final class SeasonalEffectView: NSView {
         carHopPt: CGFloat,
         headlightsOn: Bool,
         headlightDir: CGFloat,
-        headlightLenPt: CGFloat
+        headlightLenPt: CGFloat,
+        cursorLocal: CGPoint? = nil
     ) {
         let effect = settings.effectiveSeasonalEffect
         let size = bounds.size
@@ -403,7 +455,7 @@ final class SeasonalEffectView: NSView {
         let interact = settings.weatherWakeEnabled && carActive
         let accumulate = settings.weatherAccumulationEnabled
 
-        // Weather follows the Porsche's travel direction smoothly (NO cursor!)
+        // Airborne weather follows the Porsche; cursor brushing only affects the road.
         let targetCarFlow: CGFloat = interact ? max(-110, min(110, carSpeedX * 0.55)) : 0
         smoothedCarFlow += (targetCarFlow - smoothedCarFlow) * min(1.0, dt * 3.0)
 
@@ -578,6 +630,14 @@ final class SeasonalEffectView: NSView {
             let shimmer: Float = (effect == .snow || effect == .sun)
                 ? Float(0.86 + 0.14 * sin(simTime * 1.3 + p.phase)) : 1
             layer.opacity = min(0.95, baseOp * shimmer + hlBoost)
+        }
+
+        if previousWindowOrigin != windowOrigin { previousCursor = nil }
+        previousWindowOrigin = windowOrigin
+        if accumulate && settings.cursorBuildupEnabled {
+            brushGround(cursor: cursorLocal, roadY: roadY, effect: effect, dt: dt, width: size.width)
+        } else {
+            previousCursor = nil
         }
 
         // 3. Update capped ground buildup (puddles / snow drifts / leaf piles / petal drifts)

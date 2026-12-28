@@ -148,19 +148,21 @@ final class GraphicsSettings: Codable {
     var roadLineEnabled: Bool = true     // Animated dashed white road line
     var roadLineOpacity: Float = 0.78    // 0.1 .. 1.0
 
-    // Seasonal Effects (pure CALayer compositor, follows car direction — NOT cursor!)
+    // Seasonal Effects (pure CALayer compositor, follows car direction; optional local ground brushing)
     var seasonalEffect: SeasonalEffect = .auto
     var seasonalIntensity: Float = 0.55  // 0.15 .. 1.0
     var seasonalWind: Float = 0.15       // -1.0 .. +1.0 (base wind bias)
     var weatherAccumulationEnabled: Bool = true // Capped snow drifts, puddles, leaf/petal piles
     var weatherWakeEnabled: Bool = true         // Follows car direction + slipstream wake + plowing/splashes
+    var cursorBuildupEnabled: Bool = true  // Local pointer brushes ground only; no event capture
     var weatherScope: WeatherScope = .activeWindow
 
     // General & Window Tracking
     var followMode: FollowMode = .activeWindow
     var vehicleSize: Float = 24          // User's baseline: subtle miniature 24 pt (20..120 pt)
     var vehicleSpeed: Float = 109        // User's baseline: smooth 109 pt/s (20..220 pt/s)
-    var verticalOffset: Float = 5.4      // User's baseline: right along bottom edge (-6..120 pt)
+    var verticalOffset: Float = 5.4      // User baseline; negative offset lowers the road (-120..120 pt)
+    var playfulDriving: Bool = true       // Occasional short boost and tiny hop
     var launchAtLogin: Bool = false
     var paused: Bool = false
 
@@ -211,8 +213,8 @@ final class GraphicsSettings: Codable {
         case paintR, paintG, paintB, paintFinish, rimStyle, rimColor, caliperColor
         case windowTint, headlightsOn, headlightBrightness, headlightBeamLength, headlightTempK, taillightsOn, sideDecalEnabled
         case ambientLighting, lightingIntensity, lightingDirection, shadowIntensity, reflectionIntensity, roadLineEnabled, roadLineOpacity
-        case seasonalEffect, seasonalIntensity, seasonalWind, weatherAccumulationEnabled, weatherWakeEnabled, weatherScope
-        case followMode, vehicleSize, vehicleSpeed, verticalOffset, launchAtLogin, paused
+        case seasonalEffect, seasonalIntensity, seasonalWind, weatherAccumulationEnabled, weatherWakeEnabled, cursorBuildupEnabled, weatherScope
+        case followMode, vehicleSize, vehicleSpeed, verticalOffset, playfulDriving, launchAtLogin, paused
     }
 
     init() {}
@@ -248,11 +250,13 @@ final class GraphicsSettings: Codable {
         seasonalWind = Float(max(-1.0, min(1.0, try c.decodeIfPresent(Float.self, forKey: .seasonalWind) ?? d.seasonalWind)))
         weatherAccumulationEnabled = try c.decodeIfPresent(Bool.self, forKey: .weatherAccumulationEnabled) ?? d.weatherAccumulationEnabled
         weatherWakeEnabled = try c.decodeIfPresent(Bool.self, forKey: .weatherWakeEnabled) ?? d.weatherWakeEnabled
+        cursorBuildupEnabled = try c.decodeIfPresent(Bool.self, forKey: .cursorBuildupEnabled) ?? d.cursorBuildupEnabled
         weatherScope = try c.decodeIfPresent(WeatherScope.self, forKey: .weatherScope) ?? d.weatherScope
         followMode = try c.decodeIfPresent(FollowMode.self, forKey: .followMode) ?? d.followMode
         vehicleSize = try c.decodeIfPresent(Float.self, forKey: .vehicleSize) ?? d.vehicleSize
         vehicleSpeed = try c.decodeIfPresent(Float.self, forKey: .vehicleSpeed) ?? d.vehicleSpeed
         verticalOffset = try c.decodeIfPresent(Float.self, forKey: .verticalOffset) ?? d.verticalOffset
+        playfulDriving = try c.decodeIfPresent(Bool.self, forKey: .playfulDriving) ?? d.playfulDriving
         launchAtLogin = try c.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? d.launchAtLogin
         paused = try c.decodeIfPresent(Bool.self, forKey: .paused) ?? d.paused
     }
@@ -283,11 +287,13 @@ final class GraphicsSettings: Codable {
         seasonalWind = def.seasonalWind
         weatherAccumulationEnabled = def.weatherAccumulationEnabled
         weatherWakeEnabled = def.weatherWakeEnabled
+        cursorBuildupEnabled = def.cursorBuildupEnabled
         weatherScope = def.weatherScope
         followMode = def.followMode
         vehicleSize = def.vehicleSize
         vehicleSpeed = def.vehicleSpeed
         verticalOffset = def.verticalOffset
+        playfulDriving = def.playfulDriving
         paused = false
         save()
         onChange?()
@@ -343,7 +349,7 @@ final class GraphicsSettings: Codable {
             if let v = json["roadLineEnabled"] as? Bool { s.roadLineEnabled = v }
             if let v = json["vehicleSize"] as? Double { s.vehicleSize = Float(max(20, min(120, v))) }
             if let v = json["vehicleSpeed"] as? Double { s.vehicleSpeed = Float(max(20, min(220, v))) }
-            if let v = json["verticalOffset"] as? Double { s.verticalOffset = Float(max(-6, min(120, v))) }
+            if let v = json["verticalOffset"] as? Double { s.verticalOffset = Float(max(-120, min(120, v))) }
             if let v = json["paused"] as? Bool { s.paused = v }
             s.save()
         }

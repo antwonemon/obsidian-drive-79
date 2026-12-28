@@ -153,6 +153,9 @@ struct SettingsRootView: View {
                         }
                         .pickerStyle(.segmented)
                         Toggle("Ground Buildup (Puddles, Snow, Leaves)", isOn: layoutBinding(\.weatherAccumulationEnabled))
+                        if vm.settings.weatherAccumulationEnabled {
+                            Toggle("Brush Buildup with Cursor", isOn: layoutBinding(\.cursorBuildupEnabled))
+                        }
                         Toggle("Follow Car Direction & Wake", isOn: layoutBinding(\.weatherWakeEnabled))
                     }
                 }
@@ -165,7 +168,8 @@ struct SettingsRootView: View {
                 .pickerStyle(.segmented)
                 sliderRow("Car Size", layoutBinding(\.vehicleSize), 20...120, "%.0f pt", 1)
                 sliderRow("Driving Speed", layoutBinding(\.vehicleSpeed), 20...220, "%.0f pt/s", 1)
-                sliderRow("Vertical Position", layoutBinding(\.verticalOffset), -6...120, "%.0f pt", 1)
+                sliderRow("Vertical Position", layoutBinding(\.verticalOffset), -120...120, "%.0f pt", 1)
+                Toggle("Playful Driving (Boosts & Hops)", isOn: layoutBinding(\.playfulDriving))
                 Toggle("Launch at Login", isOn: Binding(
                     get: { vm.settings.launchAtLogin },
                     set: { val in

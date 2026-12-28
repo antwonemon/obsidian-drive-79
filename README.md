@@ -126,7 +126,8 @@ The current source refines rain, snow, fog, and sunbeams with depth-aware, cache
 - **Intensity and Base Wind.** Choose how pronounced the weather looks and adjust its background motion.
 - **Weather Area.** Confine weather to the active window or spread it across the full display.
 - **Ground Buildup.** Enable or disable snow drifts, puddles, leaves, and petal accumulation. The reusable buildup pool is capped at 28 layers to avoid unlimited growth.
-- **Follow Car Direction & Wake.** Let weather react to the car's direction and passing movement instead of simply drifting. Weather does not follow your mouse cursor.
+- **Follow Car Direction & Wake.** Let weather react to the car's direction and passing movement instead of simply drifting. Airborne weather still follows the car; optional cursor brushing affects ground buildup only.
+- **Brush Buildup with Cursor.** Sweep the pointer along snow, leaves, or petals to push and merge piles, or brush a puddle to make it splash. No clicks or additional permissions are needed.
 - **Independent controls.** Keep the weather on while hiding the car, or drive without weather at all. Use Settings for the separate buildup and wake controls.
 
 ### Adjust the look and feel
@@ -139,7 +140,8 @@ Under **General**, fine-tune where and how your car drives:
 | --- | --- |
 | Car Size | Adjust the displayed size from 20 to 120 points. |
 | Driving Speed | Adjust the travel speed from 20 to 220 points per second. |
-| Vertical Position | Move the car higher or lower relative to the bottom of your window or display. |
+| Vertical Position | Move the car from −120 to +120 points relative to the bottom of the window or display. The lowest setting retains a tiny reveal strip and respects a visible Dock. |
+| Playful Driving | Occasional gentle acceleration bursts and tiny cartoon hops on clear stretches; disable for steady cruising. |
 | Launch at Login | Automatically start the app when you sign in to your Mac. |
 | Reset to Defaults | Restore the original app settings. |
 

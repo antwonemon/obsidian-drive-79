@@ -3,10 +3,13 @@
 ## [Unreleased]
 
 ### Fixed
+- Extend vertical positioning down to −120 points and decouple the visual road from the panel origin. The lowest display position retains a two-point reveal strip and respects a visible Dock.
 - Rebase the car's patrol when switching windows or displays, including during an edge turnaround, to prevent the car from traveling outside the new strip.
-- Restore missing non-activating overlay panels after Space and full-screen transitions and keep an eight-point clearance from physical screen edges to reduce interference with native Dock and menu bar reveal zones.
+- Restore missing non-activating overlay panels after Space and full-screen transitions and keep a clearance from physical screen edges to reduce interference with native Dock and menu bar reveal zones.
 
 ### Changed
+- Add optional local cursor brushing of snow, leaf, and blossom piles, and puddle splashes; preserve existing weather pool limits and click-through behavior.
+- Add optional infrequent driving boosts and miniature hops with no new GPU render pass; skip the extra antics in Low Power Mode.
 - Refined depth-dependent rain streaks and puddle reflections, crystalline snowflakes, layered drifting fog, and cached sunbeams. Preserve weather particles and accumulation when resizing the tracked window.
 - Retain the existing bounded weather pools and Low Power Mode behavior.
 - Added non-destructive overlay and weather regression checks to the macOS CI build.

@@ -217,9 +217,20 @@ func verifyOverlayRegression() {
     for screen in [primary, secondary] {
         let safe = OverlayController.safeOverlayFrame(visible: screen, screen: screen)
         check(screen.insetBy(dx: 8, dy: 8).contains(safe), "physical screen edge gutter")
-        for offset: CGFloat in [-6, 5.4, 120] {
+        for offset: CGFloat in [-120, -6, 5.4, 120] {
             let drive = OverlayController.safeDriveFrame(safe, screen: screen, verticalOffset: offset)
-            check(drive.minY + offset - 10 >= screen.minY + 8 - 0.001, "strip leaves Dock reveal edge clear")
+            let base = drive.minY + offset
+            let floor = OverlayController.bottomPanelFloor(screen: screen, visible: screen)
+            check(max(floor, base - 10) >= screen.minY + 2 && base >= floor + 3 - 0.001, "strip leaves bottom reveal edge clear")
+            if offset == -120 { check(abs(base - (screen.minY + 5)) < 0.001, "minimum slider reaches lower screen edge") }
+            if offset == -120 {
+                let shallow = CGRect(x: screen.minX + 8, y: screen.minY + 8, width: 200, height: 80)
+                let shallowDrive = OverlayController.safeDriveFrame(shallow, screen: screen, verticalOffset: offset)
+                check(shallowDrive.minY + offset >= floor + 3 - 0.001, "short window retains bottom clearance")
+            }
+            let visible = CGRect(x: screen.minX, y: screen.minY + 70, width: screen.width, height: screen.height - 70)
+            let dockDrive = OverlayController.safeDriveFrame(visible, screen: screen, visible: visible, verticalOffset: offset)
+            check(dockDrive.minY + offset >= visible.minY + 3 - 0.001, "visible Dock clearance retained")
         }
     }
     let settings = GraphicsSettings()
@@ -241,6 +252,30 @@ func verifyOverlayRegression() {
         allInside = allInside && rig.worldCenter.x >= limits.minX - 0.001 && rig.worldCenter.x <= limits.maxX + 0.001
     }
     check(allInside, "patrol remains in-bounds through repeated turnarounds")
+    let playful = VehicleRig()
+    settings.vehicleSize = 24
+    settings.vehicleSpeed = 109
+    settings.playfulDriving = true
+    let wide = CGRect(x: 0, y: 0, width: 2000, height: 800)
+    var sawBoost = false, sawMidroadHop = false
+    for _ in 0..<3600 {
+        playful.updatePatrol(dt: 1.0 / 60, screenVisibleFrame: wide, shouldDrive: true, settings: settings,
+                            exhaustLocalAnchor: .zero)
+        if abs(playful.currentSpeed) > settings.vehicleSpeed + 3 { sawBoost = true }
+        if playful.turnaroundPhase == .driving && playful.hopHeight > 0.2 { sawMidroadHop = true }
+    }
+    if !settings.lowPowerMode {
+        check(sawBoost, "occasional bounded speed boost")
+        check(sawMidroadHop, "occasional midroad cartoon hop")
+    }
+    settings.playfulDriving = false
+    var calm = true
+    for _ in 0..<1800 {
+        playful.updatePatrol(dt: 1.0 / 60, screenVisibleFrame: wide, shouldDrive: true, settings: settings,
+                            exhaustLocalAnchor: .zero)
+        if playful.turnaroundPhase == .driving && playful.hopHeight > 0 { calm = false }
+    }
+    check(calm, "playful driving toggle stops extra hops")
     let wv = SeasonalEffectView(frame: CGRect(x: 0, y: 0, width: 520, height: 240))
     settings.seasonalIntensity = 1
     settings.weatherEnabled = true
@@ -280,6 +315,27 @@ func verifyOverlayRegression() {
         wv.setFrameSize(CGSize(width: 520, height: 240))
         wv.configure(effect: effect, size: wv.bounds.size)
     }
+    settings.seasonalEffect = .snow
+    settings.weatherWakeEnabled = false
+    settings.cursorBuildupEnabled = true
+    wv.configure(effect: .snow, size: wv.bounds.size)
+    func snowStep(_ cursor: CGPoint? = nil) {
+        wv.step(dt: 1.0 / 60, settings: settings, windowOrigin: .zero, carActive: false,
+                carLocalX: 250, carLocalY: 16, carSpeedX: 0, carLengthPt: 24,
+                carHopPt: 0, headlightsOn: false, headlightDir: 1, headlightLenPt: 45, cursorLocal: cursor)
+    }
+    for _ in 0..<360 { snowStep() }
+    let before = wv.buildupSnapshot
+    if let pile = before.first(where: { $0.x > 40 && $0.x < 470 }) {
+        snowStep(CGPoint(x: pile.x - 8, y: 15))
+        snowStep(CGPoint(x: pile.x + 12, y: 15))
+        let after = wv.buildupSnapshot
+        check(!after.contains(where: { abs($0.x - pile.x) < 0.01 }), "ground cursor sweep moves or merges snow")
+        check(after.count <= 28 && after.allSatisfy { $0.amount <= 1 }, "cursor interaction preserves buildup caps")
+    } else { check(false, "snow test generates a brushable pile") }
+    let data = try? JSONEncoder().encode(settings)
+    let restored = data.flatMap { try? JSONDecoder().decode(GraphicsSettings.self, from: $0) }
+    check(restored?.playfulDriving == false && restored?.cursorBuildupEnabled == true, "new toggles persist")
     settings.weatherEnabled = false
     wv.configure(effect: .off, size: wv.bounds.size)
     check(wv.visibleParticleCount == 0 && wv.activeAccumulationCount == 0, "weather disabled removes all particles and buildup")

@@ -58,6 +58,10 @@ final class VehicleRig {
     private var spinStartYaw: Float = 0
     private var spinTargetYaw: Float = 0
     private var bumpEdgeX: CGFloat = 0
+    private var playfulCountdown: Float = 18
+    private var playfulTime: Float = 0
+    private var playfulHop = false
+    private var playfulEvents = 0
 
     // Exhaust vapor particles
     private var particles: [ActiveParticle] = []
@@ -156,6 +160,11 @@ final class VehicleRig {
             patrolX = limits.minX + (limits.maxX - limits.minX) * 0.30
             patrolInitialized = true
         }
+        if resetTurn {
+            playfulTime = 0
+            playfulCountdown = max(playfulCountdown, 8)
+            hopHeight = 0
+        }
         if resetTurn && turnaroundPhase != .driving {
             turnaroundPhase = .driving
             phaseTime = 0
@@ -205,9 +214,28 @@ final class VehicleRig {
             stretchXZ += (1.0 - stretchXZ) * min(1.0, dt * 14.0)
             steeringAngle += (0.0 - steeringAngle) * min(1.0, dt * 12.0)
 
-            let cruiseMag = shouldDrive ? settings.vehicleSpeed : 0.0
-            // Ease down smoothly as we approach either monitor edge (anticipation before bump!)
             let distToEdge = Float(patrolDirection > 0 ? (maxX - patrolX) : (patrolX - minX))
+            // Infrequent small bursts, only when there is ample clear road ahead.
+            let playfulAllowed = shouldDrive && settings.playfulDriving && !settings.lowPowerMode
+            if !playfulAllowed {
+                playfulTime = 0
+                playfulCountdown = max(8, playfulCountdown)
+            } else if playfulTime > 0 {
+                playfulTime = max(0, playfulTime - dt)
+            } else {
+                playfulCountdown -= dt
+                if playfulCountdown <= 0 && distToEdge > max(150, settings.vehicleSpeed * 1.7) {
+                    playfulTime = 1.25
+                    playfulEvents += 1
+                    playfulHop = playfulEvents % 2 == 1
+                    playfulCountdown = 22 + Float(playfulEvents % 3) * 5
+                }
+            }
+            if distToEdge < max(65, settings.vehicleSpeed * 0.55) { playfulTime = 0 }
+            let playfulProgress = 1 - playfulTime / 1.25
+            let burst = playfulTime > 0 ? sin(playfulProgress * Float.pi) : 0
+            let cruiseMag = shouldDrive ? settings.vehicleSpeed * (1 + 0.27 * burst) : 0.0
+            // Ease down smoothly as we approach either monitor edge (anticipation before bump!)
             let slowZone: Float = max(48.0, settings.vehicleSpeed * 0.45)
             let edgeFactor: Float = (shouldDrive && distToEdge < slowZone) ? max(0.38, distToEdge / slowZone) : 1.0
             let desiredVel = cruiseMag * edgeFactor * patrolDirection
@@ -238,6 +266,13 @@ final class VehicleRig {
             bodyPitch += (targetPitch - bodyPitch) * min(1.0, dt * 10.0)
             bodyRoll += (0.0 - bodyRoll) * min(1.0, dt * 10.0)
             suspensionBob = abs(currentSpeed) > 2.0 ? sin(simTime * 13.5) * 0.016 * min(1.0, abs(currentSpeed) / 90.0) : 0.0
+
+            if playfulTime > 0 && playfulHop {
+                let t = max(0, min(1, (playfulProgress - 0.24) / 0.57))
+                let arc = sin(t * Float.pi)
+                hopHeight = 0.62 * arc
+                bodyPitch += 0.12 * sin(t * Float.pi * 2)
+            }
 
             // Check edge arrival -> initiate playful cartoon turnaround!
             if shouldDrive && patrolDirection > 0 && patrolX >= maxX {

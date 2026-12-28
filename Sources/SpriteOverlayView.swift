@@ -31,6 +31,7 @@ final class SpriteOverlayView: NSView {
     private var lastBakedWheelKey = ""
     private var lastBakedBeamKey = ""
     var carPosX: CGFloat = 120
+    var groundPosition: CGFloat = 10
 
     override var isOpaque: Bool { false }
     override var isFlipped: Bool { false }
@@ -160,7 +161,7 @@ final class SpriteOverlayView: NSView {
         let spriteW = carLenPt * 1.48
         let spriteH = spriteW * 0.5
         let cx = carPosX
-        let groundY = CGFloat(10.0)
+        let groundY = groundPosition
 
         let cosYaw = CGFloat(cos(rig.carYaw))
         let facingRight = cosYaw >= 0

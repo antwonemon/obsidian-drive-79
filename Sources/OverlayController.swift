@@ -6,7 +6,7 @@ import QuartzCore
 /// Final ultra-lightweight native macOS overlay controller (Obsidian Drive '79 v1.2.0).
 /// - Zero continuous Metal GPU usage while cruising (pure WindowServer CALayer transforms!)
 /// - Follows the focused app window across Spaces, full-screen apps, tabs, and multiple displays
-/// - Lightweight interactive seasonal overlay following the car's direction (NO cursor tracking!)
+/// - Lightweight interactive seasonal overlay following the car direction with optional local cursor brushing
 /// - Independent Enable/Disable toggles for Car, Weather, Ground Buildup, and Car Interaction
 // An accessory overlay must never become the keyboard or mouse focus.
 private final class PassiveOverlayPanel: NSPanel {
@@ -15,18 +15,22 @@ private final class PassiveOverlayPanel: NSPanel {
 }
 
 final class OverlayController: NSObject, NSApplicationDelegate {
-    // Keep transparent windows away from physical screen edges so they never
-    // overlap the native Dock/menu-bar reveal zones, even with auto-hide.
+    // Keep transparent panels away from physical screen edges. The car can
+    // use a smaller bottom clearance when explicitly lowered.
     static let screenEdgeGutter: CGFloat = 8
     static func safeOverlayFrame(visible: CGRect, screen: CGRect) -> CGRect {
         let safe = screen.insetBy(dx: screenEdgeGutter, dy: screenEdgeGutter)
         let clipped = visible.intersection(safe)
         return clipped.isNull || clipped.width < 120 || clipped.height < 80 ? safe : clipped
     }
-    static func safeDriveFrame(_ frame: CGRect, screen: CGRect, verticalOffset: CGFloat) -> CGRect {
-        let floor = screen.minY + screenEdgeGutter + 10 - verticalOffset
-        let y = max(frame.minY, min(floor, frame.maxY - 80))
-        return CGRect(x: frame.minX, y: y, width: frame.width, height: frame.maxY - y)
+    // Keep a small nonzero bottom reveal strip, and never cover an already visible Dock.
+    static func bottomPanelFloor(screen: CGRect, visible: CGRect) -> CGFloat {
+        max(screen.minY + 2, visible.minY)
+    }
+    static func safeDriveFrame(_ frame: CGRect, screen: CGRect, visible: CGRect? = nil, verticalOffset: CGFloat) -> CGRect {
+        let floor = bottomPanelFloor(screen: screen, visible: visible ?? screen) + 3 - verticalOffset
+        let y = max(frame.minY, floor)
+        return CGRect(x: frame.minX, y: y, width: frame.width, height: max(80, frame.maxY - y))
     }
     let settings = GraphicsSettings.load()
     let rig = VehicleRig()
@@ -53,6 +57,7 @@ final class OverlayController: NSObject, NSApplicationDelegate {
 
     // Cached geometry for focused target (either focused window clamped to visibleFrame, or full visibleFrame)
     private var cachedVisibleFrame: CGRect = CGRect(x: 0, y: 0, width: 1512, height: 944)
+    private var carPanelFloor: CGFloat = 2
     private var targetDriveFrame: CGRect = CGRect(x: 0, y: 0, width: 1512, height: 944)
     private var targetWeatherFrame: CGRect = CGRect(x: 0, y: 0, width: 1512, height: 944)
     private var lastPanelFrame: CGRect = .zero
@@ -95,6 +100,7 @@ final class OverlayController: NSObject, NSApplicationDelegate {
         let stripFrame = computeStripFrame()
         panel = makeOverlayPanel(frame: stripFrame, level: .floating)
         overlayView = SpriteOverlayView(frame: NSRect(origin: .zero, size: stripFrame.size), rig: rig, settings: settings)
+        overlayView.groundPosition = max(3, targetDriveFrame.minY + CGFloat(settings.verticalOffset) - stripFrame.minY)
         overlayView.autoresizingMask = [.width, .height]
         panel.contentView = overlayView
         lastPanelFrame = stripFrame
@@ -161,7 +167,9 @@ final class OverlayController: NSObject, NSApplicationDelegate {
 
     private func computeStripFrame() -> NSRect {
         let h = CGFloat(max(58, settings.vehicleSize * 1.95))
-        let y = (hasSmoothedY ? smoothedBaseY : (targetDriveFrame.minY + CGFloat(settings.verticalOffset))) - 10.0
+        let base = hasSmoothedY ? smoothedBaseY : (targetDriveFrame.minY + CGFloat(settings.verticalOffset))
+        let y = max(carPanelFloor, base - 10.0)
+        overlayView?.groundPosition = max(3, base - y)
         return NSRect(x: targetDriveFrame.minX, y: y, width: max(120, targetDriveFrame.width), height: h)
     }
 
@@ -254,8 +262,14 @@ final class OverlayController: NSObject, NSApplicationDelegate {
                 newWeather = settings.weatherScope == .fullScreen ? safe : clamped
             }
         }
-        newDrive = Self.safeDriveFrame(newDrive, screen: fullFrame,
+        carPanelFloor = Self.bottomPanelFloor(screen: fullFrame, visible: visible)
+        newDrive = Self.safeDriveFrame(newDrive, screen: fullFrame, visible: visible,
                                        verticalOffset: CGFloat(settings.verticalOffset))
+        // Bring ground weather down with the car while keeping the reveal strip clear.
+        if settings.carEnabled {
+            let bottom = max(carPanelFloor, min(newWeather.minY, newDrive.minY + CGFloat(settings.verticalOffset) - 5))
+            newWeather = CGRect(x: newWeather.minX, y: bottom, width: newWeather.width, height: newWeather.maxY - bottom)
+        }
         if chosenScreen != nil { cachedVisibleFrame = visible }
 
         let switchedWindow = newWID != lastTargetWindowID
@@ -526,9 +540,9 @@ final class OverlayController: NSObject, NSApplicationDelegate {
                 lastPanelFrame = desired
             } else if abs(targetY - smoothedBaseY) > 0.5 {
                 smoothedBaseY += (targetY - smoothedBaseY) * min(1.0, CGFloat(dt) * 14.0)
-                let newOrigin = NSPoint(x: targetDriveFrame.minX, y: smoothedBaseY - 10.0)
-                panel.setFrameOrigin(newOrigin)
-                lastPanelFrame.origin = newOrigin
+                let desired = computeStripFrame()
+                panel.setFrameOrigin(desired.origin)
+                lastPanelFrame.origin = desired.origin
             }
 
             overlayView.carPosX = rig.worldCenter.x - targetDriveFrame.minX
@@ -542,6 +556,9 @@ final class OverlayController: NSObject, NSApplicationDelegate {
             let hopPt = CGFloat(max(0, rig.hopHeight)) * (carLenPt * 0.28)
             let facingDir: CGFloat = cos(rig.carYaw) >= 0 ? 1.0 : -1.0
             let beamLenPt = carLenPt * CGFloat(max(0.4, min(2.5, settings.headlightBeamLength))) * 1.15
+            let brushesGround = [.snow, .rain, .leaves, .blossoms].contains(settings.effectiveSeasonalEffect)
+            let cursor = brushesGround && settings.cursorBuildupEnabled && settings.weatherAccumulationEnabled ? NSEvent.mouseLocation : nil
+            let cursorLocal = cursor.flatMap { targetWeatherFrame.contains($0) ? CGPoint(x: $0.x - targetWeatherFrame.minX, y: $0.y - targetWeatherFrame.minY) : nil }
             weatherView.step(
                 dt: dt,
                 settings: settings,
@@ -554,7 +571,8 @@ final class OverlayController: NSObject, NSApplicationDelegate {
                 carHopPt: hopPt,
                 headlightsOn: settings.headlightsOn,
                 headlightDir: facingDir,
-                headlightLenPt: beamLenPt
+                headlightLenPt: beamLenPt,
+                cursorLocal: cursorLocal
             )
         }
     }

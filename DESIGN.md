@@ -41,7 +41,13 @@ At 60 FPS High, GPU frame cost is **< 1%** of the 16.67 ms budget. Memory footpr
 
 
 ## Overlay Reliability and Seasonal Rendering (Unreleased)
-- Both click-through panels are non-activating, leave an eight-point physical screen-edge gutter, and use the actual frontmost window to locate its display. A delayed Space recovery and periodic visibility check restore missing panels; native Dock behavior is not modified.
+- Both click-through panels are non-activating, leave an eight-point side and upper screen-edge gutter (with adjustable bottom clearance described below), and use the actual frontmost window to locate its display. A delayed Space recovery and periodic visibility check restore missing panels; native Dock behavior is not modified.
 - Rebase the patrol and reset stale edge turnarounds when the horizontal travel bounds change. Snap between displays/windows rather than animating through off-screen coordinates, and clamp narrow-window patrol limits.
 - Weather uses shared cached procedural layer contents for rain, snow, fog, and sunbeams; depth changes are driven by particle scale, speed, and opacity. Puddles include soft reflections. Existing pools cap particles at 64, splashes at 14, and accumulation at 28. Resizing preserves active particles and ground buildup. No new continuous Metal render loop is introduced.
 - The regression verifier covers screen-edge geometry, patrol transitions, weather pool caps, resizing, and disabling weather. Live macOS Space/Dock behavior and updated resource measurements require device testing.
+
+
+## Lower Road, Ground Brushing, and Playful Driving (Unreleased)
+- The visual road baseline is independent of the panel origin, allowing a lower road without an offscreen hit region. The panel retains at least two points at the physical bottom edge and honors the OS visible frame when the Dock is open. The horizontal and upper gutters are unchanged.
+- When enabled, sample the current pointer position only within the weather panel; no event monitor, clicks, or pointer history beyond the previous local sample. Sweeping over ground moves existing snow/leaves/petals into nearby deposits with capped mass transfer. Rain uses the existing splash pool. No new per-frame layers.
+- Playful driving optionally adds a roughly 1.25-second speed pulse (up to 27%) with alternating tiny hop arcs, roughly every 18–35 seconds of driving when enough road is clear. Disabled when paused, turned off, or in Low Power Mode. No ramp asset or new render pass is needed.
