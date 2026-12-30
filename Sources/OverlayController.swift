@@ -581,7 +581,7 @@ final class OverlayController: NSObject, NSApplicationDelegate {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let url = Bundle.main.url(forResource: "MenuBarCar", withExtension: "png"),
            let icon = NSImage(contentsOf: url) {
-            icon.size = NSSize(width: 34, height: 18)
+            icon.size = NSSize(width: 24, height: 13)
             icon.isTemplate = true
             statusItem.button?.image = icon
             statusItem.button?.imagePosition = .imageOnly

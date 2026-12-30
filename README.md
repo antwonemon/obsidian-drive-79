@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/media/logo.png" width="144" alt="911 Desktop Buddy side silhouette logo">
+<img src="docs/media/logo.png" width="144" alt="911 Desktop Buddy black coupe app icon">
 
 # 911 Desktop Buddy
 
@@ -38,7 +38,7 @@ It is built natively for macOS and does not require Accessibility or Screen Reco
 2. Open `911DesktopBuddy-v1.2.2.dmg` from your Downloads folder.
 3. Open **Applications** in a separate Finder window (Finder > Go > Applications, or Shift-Command-A). Drag **911 Desktop Buddy.app** from the disk image into Applications. The disk image contains only the app.
 4. Eject the disk image, then open the app from your Applications folder.
-5. Look for the **car silhouette** icon (or 911 in older builds) in the menu bar at the top of your screen.
+5. Look for the **car silhouette** icon (or 911 in older builds) in the menu bar at the top of your screen. The refreshed compact outline is available in source builds; the linked v1.2.2 DMG retains the previous branding.
 
 That's it. You don't need Terminal, Xcode, Homebrew, an account, or the GitHub source code ZIP to install the app.
 

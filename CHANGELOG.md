@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Refresh the app and repository icon with a centered black classic coupe on a light gray cloud background, without an oversized rear wing.
+- Replace the status icon with a two-wheel outline and reduce its display size from 34 × 18 to 24 × 13 points while preserving adaptive system tinting.
+
 ## 1.2.2 (Build 15) - 911 Desktop Buddy
 
 ### Fixed
