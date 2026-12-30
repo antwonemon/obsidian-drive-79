@@ -1,0 +1,77 @@
+name: Package and publish v1.2.3
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/release-1.2.3.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: package-v1-2-3
+  cancel-in-progress: false
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build app-only DMG
+        run: |
+          test "$(uname -m)" = arm64
+          bash scripts/build-dmg.sh
+      - name: Verify packaged app and volume contents
+        shell: bash
+        run: |
+          set -euo pipefail
+          mount_dir="$(mktemp -d)"
+          trap 'hdiutil detach "$mount_dir" >/dev/null 2>&1 || true; rmdir "$mount_dir" || true' EXIT
+          hdiutil verify "dist/911DesktopBuddy-v1.2.3.dmg"
+          hdiutil attach "dist/911DesktopBuddy-v1.2.3.dmg" -readonly -nobrowse -mountpoint "$mount_dir"
+          test "$(find "$mount_dir" -mindepth 1 -maxdepth 1 ! -name '.*' | wc -l | tr -d ' ')" = 1
+          app="$mount_dir/911 Desktop Buddy.app"
+          test -d "$app"
+          cmp Resources/ObsidianDrive.icns "$app/Contents/Resources/ObsidianDrive.icns"
+          cmp Resources/MenuBarCar.png "$app/Contents/Resources/MenuBarCar.png"
+          codesign --verify --deep --strict "$app"
+          "$app/Contents/MacOS/ObsidianDrive" --verify-overlay
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")" = 1.2.3
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$app/Contents/Info.plist")" = 16
+          shasum -a 256 dist/911DesktopBuddy-v1.2.3.dmg
+      - name: Retain verified DMG
+        uses: actions/upload-artifact@v4
+        with:
+          name: 911DesktopBuddy-v1.2.3
+          path: dist/911DesktopBuddy-v1.2.3.dmg
+          if-no-files-found: error
+          retention-days: 14
+      - name: Publish verified DMG-only release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          dmg="dist/911DesktopBuddy-v1.2.3.dmg"
+          checksum="$(shasum -a 256 "$dmg" | awk '{print $1}')"
+          if gh release view v1.2.3 >/dev/null 2>&1; then
+            echo "v1.2.3 already exists; refusing to overwrite it."
+            exit 1
+          fi
+          cat > "$RUNNER_TEMP/release-notes.md" <<NOTES
+          ## What's new
+          - New centered black classic 911 app icon with a light gray cloud background.
+          - New compact outline menu bar icon with visible wheels and adaptive light/dark appearance.
+          - Menu bar icon image reduced to 24 × 13 points.
+          - Existing settings and driving behavior preserved.
+
+          ## Installation
+          Download the DMG, open it, and move 911 Desktop Buddy.app to Applications. Quit the previous version before replacing it. Requires macOS 13+ on Apple silicon. This app is ad hoc signed and is not notarized.
+
+          ## Verification
+          SHA-256: $checksum
+
+          The disk image contains only the application bundle.
+          NOTES
+          gh release create v1.2.3 "$dmg" --target "$GITHUB_SHA" --title "911 Desktop Buddy v1.2.3" --notes-file "$RUNNER_TEMP/release-notes.md" --latest

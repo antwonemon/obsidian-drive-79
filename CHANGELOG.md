@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.3 (Build 16) - Icon refresh
 
 - Refresh the app and repository icon with a centered black classic coupe on a light gray cloud background, without an oversized rear wing.
 - Replace the status icon with a two-wheel outline and reduce its display size from 34 × 18 to 24 × 13 points while preserving adaptive system tinting.

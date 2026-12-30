@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="1.2.2"
+VERSION="1.2.3"
 APP_NAME="911 Desktop Buddy.app"
 DIST_DIR="$PWD/dist"
 DMG_PATH="$DIST_DIR/911DesktopBuddy-v${VERSION}.dmg"

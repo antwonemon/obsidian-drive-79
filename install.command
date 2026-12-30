@@ -4,8 +4,8 @@ cd "$(dirname "$0")"
 
 APP_NAME="911 Desktop Buddy.app"
 LEGACY_APP_NAME="Obsidian Drive 79.app"
-VERSION="1.2.2"
-BUILD="15"
+VERSION="1.2.3"
+BUILD="16"
 
 NO_LAUNCH=0
 OUT_DIR=""

@@ -31,6 +31,6 @@
 
 - Ground brushing and playful driving reuse the existing weather splash layers and car sprites; no new external assets.
 
-## Branding (unreleased)
+## Branding (v1.2.3)
 - New app artwork and monochrome menu bar outline were generated for the project using owner-provided visual references, then packaged into the existing resources. The references themselves are not embedded. No manufacturer crest or original reference text is included.
 - `docs/media/logo.png` is the canonical 1024 × 1024 app icon; `Resources/MenuBarCar.png` is the 136 × 72 black alpha template. `scripts/render-branding.py` packages the icon into ICNS and can export a light/dark menu bar preview. The older `docs/media/logo.svg` is retained as historical artwork only.

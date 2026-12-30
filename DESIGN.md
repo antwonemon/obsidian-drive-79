@@ -52,5 +52,5 @@ At 60 FPS High, GPU frame cost is **< 1%** of the 16.67 ms budget. Memory footpr
 - When enabled, sample the current pointer position only within the weather panel; no event monitor, clicks, or pointer history beyond the previous local sample. Sweeping over ground moves existing snow/leaves/petals into nearby deposits with capped mass transfer. Rain uses the existing splash pool. No new per-frame layers.
 - Playful driving optionally adds a roughly 1.25-second speed pulse (up to 27%) with alternating tiny hop arcs, roughly every 18–35 seconds of driving when enough road is clear. Disabled when paused, turned off, or in Low Power Mode. No ramp asset or new render pass is needed.
 
-## Branding Refresh (unreleased)
+## Branding Refresh (v1.2.3)
 - The bundled app icon uses a centered black classic coupe on a pale gray cloud background. The separate black outline menu bar template has two wheels, renders at 24 × 13 points, and uses AppKit tinting for light and dark appearances. No overlay, settings, or rendering behavior changes.
